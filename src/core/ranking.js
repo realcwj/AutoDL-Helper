@@ -25,6 +25,15 @@
       const fp32 = Number(metrics.fp32);
       const vramGb = Number(metrics.vramGb ?? metrics.vram);
       const realIdentity = String(item.realIdentity || '').trim();
+      const realIdentityEn = String(item.realIdentityEn || '').trim();
+      const info = String(item.info || '').trim();
+      const infoEn = String(item.infoEn || '').trim();
+      const arch = String(metrics.arch || '').trim();
+      const archEn = String(metrics.archEn || '').trim();
+      const fp16Label = String(metrics.fp16Label || '').trim();
+      const fp16LabelEn = String(metrics.fp16LabelEn || '').trim();
+      const fp32Label = String(metrics.fp32Label || '').trim();
+      const fp32LabelEn = String(metrics.fp32LabelEn || '').trim();
       items.push({
         id,
         rank: Number.isFinite(rankNum) && rankNum > 0 ? rankNum : i + 1,
@@ -32,13 +41,18 @@
         name,
         aliases: Array.isArray(item.aliases) ? item.aliases.map(a => String(a || '').trim()).filter(Boolean) : [],
         realIdentity,
-        info: String(item.info || '').trim(),
-        arch: String(metrics.arch || '').trim(),
+        realIdentityEn,
+        info,
+        infoEn,
+        arch,
+        archEn,
         vramGb: Number.isFinite(vramGb) && vramGb >= 0 ? vramGb : 0,
         fp16: Number.isFinite(fp16) && fp16 >= 0 ? fp16 : 0,
-        fp16Label: String(metrics.fp16Label || '').trim(),
+        fp16Label,
+        fp16LabelEn,
         fp32: Number.isFinite(fp32) && fp32 >= 0 ? fp32 : 0,
-        fp32Label: String(metrics.fp32Label || '').trim()
+        fp32Label,
+        fp32LabelEn
       });
     }
     items.sort((a, b) => a.rank - b.rank || a.name.localeCompare(b.name));
@@ -205,13 +219,18 @@
         name: rawName,
         aliases: [],
         realIdentity: '',
+        realIdentityEn: '',
         info: '',
+        infoEn: '',
         arch: String(m.chip_corp || '').toUpperCase(),
+        archEn: '',
         vramGb: fallbackVram,
         fp16: 0,
         fp16Label: '',
+        fp16LabelEn: '',
         fp32: 0,
-        fp32Label: ''
+        fp32Label: '',
+        fp32LabelEn: ''
       }, !resolved);
       const regionName = String(m.region_name || regionNameBySign.get(m.region_sign) || m.region_sign || '').trim() || 'Unknown';
       if (!seenRegionNames.has(regionName)) {
@@ -472,8 +491,11 @@
         const hay = [
           item.name,
           item.realIdentity,
+          item.realIdentityEn,
           item.info,
+          item.infoEn,
           item.arch,
+          item.archEn,
           ...(item.tags || []),
           ...scopedRegions.map(r => r.regionName)
         ].join(' ').toLowerCase();

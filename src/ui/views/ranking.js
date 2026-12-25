@@ -410,6 +410,7 @@
     if (tier.hosts) items.push(tr('rankHostUnit', { n: tier.hosts }));
     return items;
   }
+  const rankLangText = (zh, en) => (currentLang === 'en' ? (en || zh) : zh) || '';
   function buildRankingCard(row) {
     const { item, regions, idleGpus, totalGpus, minHourlyYuan, maxHourlyYuan } = row;
     const isOpen = rankState.expanded.has(item.id);
@@ -427,15 +428,18 @@
     const priceNode = item.listed && minHourlyYuan != null
       ? el('div', { class: 'rank-price' }, rankFmtPriceRange(minHourlyYuan, maxHourlyYuan), el('small', {}, tr('rankHourlyUnit')))
       : el('div', { class: 'rank-price' }, el('small', {}, item.listed ? tr('rankNoPrice') : '—'));
+    const archText = rankLangText(item.arch, item.archEn);
     const titleRow = el('div', { class: 'rank-title-row' },
       el('span', { class: 'rank-name' }, item.name),
       el('span', { class: 'rank-chip' }, item.vramGb > 0 ? `${item.vramGb} GB` : tr('rankVramCpu')),
-      ...(item.arch ? [el('span', { class: 'rank-chip' }, item.arch)] : []),
+      ...(archText ? [el('span', { class: 'rank-chip' }, archText)] : []),
       ...(item.regionCount > 0 ? [el('span', { class: 'rank-chip' }, tr('rankRegionCount', { n: item.regionCount }))] : []),
       ...(item.unranked ? [el('span', { class: 'rank-chip' }, tr('rankUnrankedBadge'))] : []),
       ...(item.tags || []).slice(0, 3).map(t => el('span', { class: 'rank-chip tag' }, t)));
-    const fp16Text = item.fp16Label || (item.fp16 > 0 ? `${item.fp16}` : '—');
-    const fp32Text = item.fp32Label || (item.fp32 > 0 ? `${item.fp32}` : '—');
+    const fp16Label = rankLangText(item.fp16Label, item.fp16LabelEn);
+    const fp32Label = rankLangText(item.fp32Label, item.fp32LabelEn);
+    const fp16Text = fp16Label || (item.fp16 > 0 ? `${item.fp16}` : '—');
+    const fp32Text = fp32Label || (item.fp32 > 0 ? `${item.fp32}` : '—');
     const buildMetricBar = (shortLbl, fullTitle, valText, pct, variant) =>
       el('div', { class: `rank-metric-col ${variant}` },
         el('div', { class: 'rank-metric-head' },
@@ -477,14 +481,18 @@
   }
   function buildRankingDrawer(item, regions, isMember) {
     const metaPairs = [];
-    if (item.fp16Label) metaPairs.push(`${tr('rankFp16Label')}: ${item.fp16Label}`);
-    if (item.fp32Label) metaPairs.push(`${tr('rankFp32Label')}: ${item.fp32Label}`);
+    const fp16Label = rankLangText(item.fp16Label, item.fp16LabelEn);
+    const fp32Label = rankLangText(item.fp32Label, item.fp32LabelEn);
+    const realIdentity = rankLangText(item.realIdentity, item.realIdentityEn);
+    const infoText = rankLangText(item.info, item.infoEn);
+    if (fp16Label) metaPairs.push(`${tr('rankFp16Label')}: ${fp16Label}`);
+    if (fp32Label) metaPairs.push(`${tr('rankFp32Label')}: ${fp32Label}`);
     if (item.floatingPointRate) metaPairs.push(`${tr('rankNativeRateLabel')}: ${item.floatingPointRate}`);
-    const hasDossier = item.realIdentity || item.info || metaPairs.length;
+    const hasDossier = realIdentity || infoText || metaPairs.length;
     const dossierNode = hasDossier ? el('div', { class: 'rank-dossier' },
-      ...(item.realIdentity ? [el('div', { class: 'rank-dossier-head' }, el('span', {}, item.realIdentity))] : []),
+      ...(realIdentity ? [el('div', { class: 'rank-dossier-head' }, el('span', {}, realIdentity))] : []),
       ...(metaPairs.length ? [el('div', { class: 'rank-dossier-meta' }, ...metaPairs.map(m => el('span', {}, m)))] : []),
-      ...(item.info ? [el('div', { class: 'rank-dossier-note' }, item.info)] : [])) : null;
+      ...(infoText ? [el('div', { class: 'rank-dossier-note' }, infoText)] : [])) : null;
     const sortedRegions = [...regions].sort((a, b) => {
       const pa = (isMember ? a.minMemberHourlyYuan : a.minHourlyYuan) ?? Infinity;
       const pb = (isMember ? b.minMemberHourlyYuan : b.minHourlyYuan) ?? Infinity;

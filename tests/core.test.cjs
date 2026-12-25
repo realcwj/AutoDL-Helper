@@ -977,12 +977,19 @@ test('data/gpu-ranking.json 精简为 5 类核心字段且不含静态报价或�
   assert.deepEqual(Object.keys(raw).sort(), ['items', 'updatedAt']);
   const ranks = manifest.items.map(i => i.rank);
   assert.deepEqual(ranks, Array.from({ length: 32 }, (_, idx) => idx + 1));
-  const allowedKeys = new Set(['rank', 'tier', 'name', 'aliases', 'realIdentity', 'info', 'metrics']);
-  const allowedMetricKeys = new Set(['arch', 'vramGb', 'fp16', 'fp16Label', 'fp32', 'fp32Label']);
+  const allowedKeys = new Set(['rank', 'tier', 'name', 'aliases', 'realIdentity', 'realIdentityEn', 'info', 'infoEn', 'metrics']);
+  const allowedMetricKeys = new Set(['arch', 'archEn', 'vramGb', 'fp16', 'fp16Label', 'fp16LabelEn', 'fp32', 'fp32Label', 'fp32LabelEn']);
+  const cjkRe = /[\u4e00-\u9fff]/;
   for (const item of raw.items) {
     for (const k of Object.keys(item)) assert.equal(allowedKeys.has(k), true, `unexpected field: ${k}`);
     for (const mk of Object.keys(item.metrics || {})) assert.equal(allowedMetricKeys.has(mk), true, `unexpected metric: ${mk}`);
-    assert.ok(item.realIdentity && item.tier && item.info && item.metrics);
+    assert.ok(item.realIdentity && item.realIdentityEn && item.tier && item.info && item.infoEn && item.metrics);
+    assert.equal(cjkRe.test(item.realIdentityEn), false, `CJK in realIdentityEn: ${item.name}`);
+    assert.equal(cjkRe.test(item.infoEn), false, `CJK in infoEn: ${item.name}`);
+    const m = item.metrics;
+    assert.equal(cjkRe.test(m.archEn || m.arch || ''), false, `CJK in English arch: ${item.name}`);
+    assert.equal(cjkRe.test(m.fp16LabelEn || m.fp16Label || ''), false, `CJK in English fp16Label: ${item.name}`);
+    assert.equal(cjkRe.test(m.fp32LabelEn || m.fp32Label || ''), false, `CJK in English fp32Label: ${item.name}`);
   }
   assert.equal(manifest.resolve('RTX 5090D').name, 'RTX 5090 D');
   assert.equal(manifest.resolve('RTX 2080Ti x2').name, 'RTX 2080 Ti x2');
