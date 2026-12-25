@@ -222,36 +222,58 @@
     openUpdateLink.hidden = true;
     renderChangelogEntries();
   }
-  async function runUpdateCheck() {
+  let notifiedUpdateVersion = '';
+  runUpdateCheck = async ({ silent = false } = {}) => {
     if (checkingUpdate) return;
     checkingUpdate = true;
     renderUpdateState();
     try {
       if (!VERSION_JSON_URL) throw new Error('missing version json url');
       const data = await fetchRemoteJson(VERSION_JSON_URL);
-      lastUpdateCheck = parseVersionManifest(data, { channel: CHANNEL, version: VERSION, scriptVersion: SCRIPT_VERSION, buildSha: BUILD_SHA });
-      if (lastUpdateCheck.status === 'error') {
-        notice(tr('updateCheckFailed'), 'warn');
-      } else if (lastUpdateCheck.hasUpdate) {
-        notice(isAlphaChannel
-          ? tr('updateAvailableAlpha', { version: lastUpdateCheck.remoteVersion, sha: lastUpdateCheck.remoteSha })
-          : tr('updateAvailableStable', { version: lastUpdateCheck.remoteVersion }), 'neutral');
+      const parsed = parseVersionManifest(data, { channel: CHANNEL, version: VERSION, scriptVersion: SCRIPT_VERSION, buildSha: BUILD_SHA });
+      if (parsed.status === 'error') {
+        setVersionUpdateIndicator('');
+        if (!silent) {
+          lastUpdateCheck = parsed;
+          notice(tr('updateCheckFailed'), 'warn');
+        }
+      } else if (parsed.hasUpdate) {
+        lastUpdateCheck = parsed;
+        const nextVer = isAlphaChannel ? parsed.remoteVersion : `v${parsed.remoteVersion}`;
+        setVersionUpdateIndicator(nextVer);
+        if (!silent || notifiedUpdateVersion !== nextVer) {
+          notifiedUpdateVersion = nextVer;
+          notice(tr('bubbleUpdateAvailable', { version: nextVer }), 'info', {
+            onClick: openVersionUpdates,
+            title: tr('verPillJumpTitle'),
+            ttlMs: 10000,
+            toastTtlMs: 3600
+          });
+        }
       } else {
-        notice(isAlphaChannel
-          ? tr('updateUpToDateAlpha', { version: lastUpdateCheck.remoteVersion })
-          : tr('updateUpToDateStable', { version: lastUpdateCheck.remoteVersion }), 'ok');
+        lastUpdateCheck = parsed;
+        notifiedUpdateVersion = '';
+        setVersionUpdateIndicator('');
+        if (!silent) {
+          notice(isAlphaChannel
+            ? tr('updateUpToDateAlpha', { version: parsed.remoteVersion })
+            : tr('updateUpToDateStable', { version: parsed.remoteVersion }), 'ok');
+        }
       }
     } catch {
-      lastUpdateCheck = { status: 'error', hasUpdate: false };
-      notice(tr('updateCheckFailed'), 'warn');
+      setVersionUpdateIndicator('');
+      if (!silent) {
+        lastUpdateCheck = { status: 'error', hasUpdate: false };
+        notice(tr('updateCheckFailed'), 'warn');
+      }
     } finally {
       checkingUpdate = false;
       renderUpdateState();
-      if (lastUpdateCheck) {
+      if (!silent && lastUpdateCheck) {
         requestAnimationFrame(() => versionCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' }));
       }
     }
-  }
+  };
   bindLang(renderUpdateState);
   const versionCard = el('section', { class: 'section version-card', id: 'adlh-version-section' },
     el('div', { class: 'version-top' },

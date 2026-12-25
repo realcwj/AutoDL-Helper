@@ -24,3 +24,4 @@
   });
   show('profile'); loop();
   if (session().token) { autoLoad('regions', loadRegions, 0); autoLoad('instances', loadInstances, 0); }
+  setTimeout(() => { void runUpdateCheck({ silent: true }); }, 1800);

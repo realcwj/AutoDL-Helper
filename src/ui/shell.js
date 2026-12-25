@@ -55,9 +55,9 @@
     logBtn.classList.add('tab-log-hit');
     setTimeout(() => logBtn.classList.remove('tab-log-hit'), 620);
   }
-  function showCollapsedBubble(text, kind = 'neutral') {
+  function showCollapsedBubble(text, kind = 'neutral', options = {}) {
     while (chatStack.children.length >= BUBBLE_MAX_CLOSED) chatStack.firstElementChild.remove();
-    const bubble = el('div', { class: `bubble kind-${kind}`, title: tr('clickToDismiss') }, text);
+    const bubble = el('div', { class: `bubble kind-${kind}`, title: options.title || tr('clickToDismiss') }, text);
     let dismissed = false, timer = null;
     const dismiss = () => {
       if (dismissed) return;
@@ -68,16 +68,20 @@
     };
     const startTimer = () => {
       clearTimeout(timer);
-      timer = setTimeout(dismiss, kind === 'error' ? BUBBLE_ERROR_TTL_MS : BUBBLE_TTL_MS);
+      const ttl = options.ttlMs || (kind === 'error' ? BUBBLE_ERROR_TTL_MS : BUBBLE_TTL_MS);
+      timer = setTimeout(dismiss, ttl);
     };
-    bubble.addEventListener('click', dismiss);
+    bubble.addEventListener('click', () => {
+      if (typeof options.onClick === 'function') options.onClick();
+      dismiss();
+    });
     bubble.addEventListener('mouseenter', () => clearTimeout(timer));
     bubble.addEventListener('mouseleave', startTimer);
     chatStack.append(bubble);
     attachPillGlass(bubble, 'adlh-lg-bubble', 14, 28, 0.9);
     startTimer();
   }
-  function showPanelToastToLogs(text, kind = 'neutral') {
+  function showPanelToastToLogs(text, kind = 'neutral', options = {}) {
     while (noticeLayer.children.length >= BUBBLE_MAX_OPEN) noticeLayer.firstElementChild.remove();
     const panelRect = panel.getBoundingClientRect();
     const topEl = panel.querySelector('.top');
@@ -85,7 +89,7 @@
     const offsetIndex = noticeLayer.children.length;
     const startX = panelRect.left + panelRect.width / 2;
     const startY = topRect.bottom + 8 + offsetIndex * 42;
-    const toast = el('div', { class: `notice-toast kind-${kind}`, title: tr('clickToDismiss'),
+    const toast = el('div', { class: `notice-toast kind-${kind}`, title: options.title || tr('clickToDismiss'),
       style: `left:${startX}px;top:${startY}px;transform:translate(-50%,0)` },
       el('span', { class: 'notice-dot', 'aria-hidden': 'true' }), el('span', {}, text));
     let archived = false, timer = null;
@@ -113,9 +117,12 @@
     };
     const startTimer = () => {
       clearTimeout(timer);
-      timer = setTimeout(flyToLogs, kind === 'error' ? 3600 : 2000);
+      timer = setTimeout(flyToLogs, kind === 'error' ? 3600 : (options.toastTtlMs || 2000));
     };
-    toast.addEventListener('click', flyToLogs);
+    toast.addEventListener('click', () => {
+      if (typeof options.onClick === 'function') options.onClick();
+      flyToLogs();
+    });
     toast.addEventListener('mouseenter', () => clearTimeout(timer));
     toast.addEventListener('mouseleave', startTimer);
     noticeLayer.append(toast);
@@ -125,8 +132,8 @@
   function pushBubble(text, kind = 'neutral', options = {}) {
     if (!text) return;
     if (!options.skipLog) recordNotificationLog(text, kind);
-    if (panelOpen) showPanelToastToLogs(text, kind);
-    else showCollapsedBubble(text, kind);
+    if (panelOpen) showPanelToastToLogs(text, kind, options);
+    else showCollapsedBubble(text, kind, options);
   }
   function notice(text, kind = 'warn', options = {}) {
     if (!text) return;
@@ -211,22 +218,34 @@
   views.new = createSubViews.new;
   setCreateMode('new', false);
   let focusVersionSection = () => {};
+  let runUpdateCheck = () => Promise.resolve();
+  let updateDotVersion = '';
   const headAppName = el('strong');
   const isAlphaChannel = CHANNEL === 'alpha';
   const displayVersionText = isAlphaChannel ? SCRIPT_VERSION : `v${VERSION}`;
+  function openVersionUpdates() {
+    if (!panelOpen) setPanelOpen(true);
+    show('settings');
+    focusVersionSection();
+  }
   const versionPill = el('button', {
     type: 'button',
     class: isAlphaChannel ? 'ver-pill alpha' : 'ver-pill',
-    onclick: () => {
-      show('settings');
-      focusVersionSection();
-    }
+    onclick: openVersionUpdates
   }, displayVersionText);
-  bindLang(() => {
-    const tip = tr('verPillJumpTitle');
+  function syncVersionPillTitle() {
+    const tip = updateDotVersion
+      ? tr('verPillUpdateTitle', { version: updateDotVersion })
+      : tr('verPillJumpTitle');
     versionPill.title = tip;
     versionPill.setAttribute('aria-label', `${displayVersionText} · ${tip}`);
-  });
+  }
+  function setVersionUpdateIndicator(nextVer = '') {
+    updateDotVersion = String(nextVer || '').trim();
+    versionPill.classList.toggle('has-update', Boolean(updateDotVersion));
+    syncVersionPillTitle();
+  }
+  bindLang(syncVersionPillTitle);
   const headTitle = el('span', { class: 'title-group' }, headAppName, versionPill);
   bindLang(() => { headAppName.textContent = tr('appName'); });
   const subCaption = el('div', { class: 'sub-caption' });

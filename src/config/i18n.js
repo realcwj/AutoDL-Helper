@@ -435,6 +435,8 @@
     notifyDebugTitle: { zh: '[调试模拟] AutoDL 模拟成功：{name}', en: '[Dry run] AutoDL simulated: {name}' },
     notifyDebugBody: { zh: '调试模式已跳过计费操作（{uuid}）', en: 'Debug mode skipped billable actions ({uuid})' },
     verPillJumpTitle: { zh: '点击查看版本与更新', en: 'View version & updates' },
+    verPillUpdateTitle: { zh: '检测到新版本 {version}，点击查看更新', en: 'Update available: {version} · Click to view' },
+    bubbleUpdateAvailable: { zh: '检测到新版本 {version}，点击查看更新', en: 'Update available: {version}. Click to view.' },
     secVersion: { zh: '版本与更新', en: 'Version & updates' },
     channelStable: { zh: '稳定版', en: 'Stable' },
     channelAlpha: { zh: '测试版', en: 'Alpha' },
