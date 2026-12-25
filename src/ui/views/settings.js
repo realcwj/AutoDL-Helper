@@ -33,7 +33,7 @@
       b.setAttribute('aria-checked', String(selected));
     }
   }
-  syncSettingsControls = () => {
+  const syncSettingsControls = () => {
     const cur = normalizeSettings(read().settings);
     if (root.activeElement !== interval) interval.value = String(cur.intervalSeconds);
     sound.checked = cur.sound;

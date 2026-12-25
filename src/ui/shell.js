@@ -21,6 +21,7 @@
     launcher.setAttribute('aria-label', panelOpen ? tr('collapsePanel') : launcher.title);
     if (panelOpen) {
       panel.hidden = false;
+      uiRoot.classList.remove('closing');
       void panel.offsetHeight;
       syncTopPadding();
       syncScrollEdge();
@@ -31,8 +32,15 @@
         void loadProfile(false);
       }
     } else {
+      if (panel.hidden) return;
       uiRoot.classList.remove('open');
-      hideTimer = setTimeout(() => { if (!panelOpen) panel.hidden = true; }, 260);
+      uiRoot.classList.add('closing');
+      hideTimer = setTimeout(() => {
+        if (!panelOpen) {
+          uiRoot.classList.remove('closing');
+          panel.hidden = true;
+        }
+      }, 280);
     }
   }
   function recordNotificationLog(text, kind = 'neutral') {

@@ -7,7 +7,6 @@
     renderTasks();
     if (logShellReady) renderLogs();
   }
-  let syncSettingsControls = () => {};
   onState = () => {
     syncSettingsControls();
     const next = resolveLang(read().settings?.language);

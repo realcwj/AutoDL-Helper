@@ -141,9 +141,24 @@
     @keyframes logTabPulse{0%{box-shadow:0 0 0 0 rgba(10,132,255,.45)}55%{box-shadow:0 0 0 7px rgba(10,132,255,.16)}100%{box-shadow:0 0 0 0 rgba(10,132,255,0)}}
     .tabs button.tab-log-hit{animation:logTabPulse .56s cubic-bezier(.22,1,.36,1)}
 
-    /* Liquid Glass 固定尺寸展开面板（顶栏渐变强→弱模糊浮层，无硬分割线） */
-    .panel{position:relative;width:min(980px,calc(100vw - 32px));height:min(660px,calc(100vh - 112px));overflow:hidden;padding:0;border-radius:28px;color:var(--fg);background:var(--panel-bg);backdrop-filter:var(--panel-filter);-webkit-backdrop-filter:var(--panel-filter);border:1px solid var(--panel-border);box-shadow:var(--panel-shadow);pointer-events:auto;transform-origin:bottom right;opacity:0;transform:translateY(14px) scale(.94);transition:opacity .26s cubic-bezier(.22,1,.36,1),transform .3s cubic-bezier(.22,1,.36,1)}
-    .root.open .panel{opacity:1;transform:translateY(0) scale(1)}
+    /* Liquid Glass 固定尺寸展开面板（桌面端右下角停靠气泡左上角，macOS 弹性缩放动画） */
+    .panel{position:relative;margin-right:66px;margin-bottom:-2px;width:min(980px,calc(100vw - 104px));height:min(660px,calc(100vh - 112px));overflow:hidden;padding:0;border-radius:28px;color:var(--fg);background:var(--panel-bg);backdrop-filter:var(--panel-filter);-webkit-backdrop-filter:var(--panel-filter);border:1px solid var(--panel-border);box-shadow:var(--panel-shadow);pointer-events:auto;transform-origin:calc(100% + 38px) calc(100% + 38px);opacity:0;transform:translate3d(18px,20px,0) scale(.18,.14)}
+    .root.open .panel{animation:panelMacOpen .44s cubic-bezier(.22,1,.36,1) forwards;will-change:transform,opacity}
+    .root.closing .panel{animation:panelMacClose .26s cubic-bezier(.4,0,.85,.25) forwards;pointer-events:none;will-change:transform,opacity}
+    .panel > .top,.panel > .panel-body{opacity:0;transform:translate3d(0,6px,0);transition:opacity .12s ease,transform .12s ease}
+    .root.open .panel > .top,.root.open .panel > .panel-body{opacity:1;transform:translate3d(0,0,0);transition:opacity .26s cubic-bezier(.22,1,.36,1) .1s,transform .32s cubic-bezier(.22,1,.36,1) .08s}
+    .root.closing .panel > .top,.root.closing .panel > .panel-body{opacity:0;transform:translate3d(4px,6px,0);transition:opacity .1s ease,transform .12s ease}
+    @keyframes panelMacOpen{
+      0%{opacity:0;transform:translate3d(18px,20px,0) scale(.18,.14);border-radius:160px}
+      38%{opacity:1}
+      74%{opacity:1;transform:translate3d(-2px,-2px,0) scale(1.012,1.012);border-radius:28px}
+      100%{opacity:1;transform:translate3d(0,0,0) scale(1,1);border-radius:28px}
+    }
+    @keyframes panelMacClose{
+      0%{opacity:1;transform:translate3d(0,0,0) scale(1,1);border-radius:28px}
+      65%{opacity:.88}
+      100%{opacity:0;transform:translate3d(18px,20px,0) scale(.16,.12);border-radius:160px}
+    }
     .panel-body{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;padding:110px 16px 14px;scroll-padding-top:110px;scrollbar-width:thin;scrollbar-color:var(--scroll-thumb) transparent}
     .panel-body::-webkit-scrollbar,.picks::-webkit-scrollbar,.driver-choices::-webkit-scrollbar{width:6px;height:6px}
     .panel-body::-webkit-scrollbar-thumb,.picks::-webkit-scrollbar-thumb,.driver-choices::-webkit-scrollbar-thumb{background:var(--scroll-thumb);border-radius:9999px}
@@ -521,6 +536,7 @@
     @keyframes dotPulse{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(1.16);opacity:.76}}
     @media(max-width:1360px){.root.open .chat-stack{bottom:82px;right:12px}}
     @media(max-width:780px){.new-layout,.image-grid,.driver-row,.settings-grid,.compute-grid,.pair-grid,.task-spec-grid,.profile-grid{grid-template-columns:1fr}.profile-wallet-grid,.log-stats-grid,.image-cascade{grid-template-columns:repeat(2,minmax(0,1fr))}.create-bar .seg-control{flex:1 1 100%}.create-bar .new-lead{text-align:left}.new-submit-card{flex-wrap:wrap}.new-submit-meta{display:none}}
+    @media(max-width:720px){.panel{margin-right:0;margin-bottom:0;width:calc(100vw - 32px);transform-origin:calc(100% - 28px) calc(100% + 40px)}}
     @media(max-width:560px){:host{right:12px;bottom:14px}.chat-stack{right:12px;bottom:82px;max-width:calc(100vw - 24px)}.root.open .chat-stack{top:12px;right:12px;bottom:auto}.grid,.image-cascade{grid-template-columns:1fr;gap:8px}.panel{width:calc(100vw - 24px);height:min(660px,calc(100vh - 96px));border-radius:24px}.top{padding:12px 14px 10px}.top-edge{border-radius:24px 24px 0 0}.panel-body{padding:110px 14px 14px}}
     @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
   `);
