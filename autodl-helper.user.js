@@ -520,11 +520,20 @@
         await engine.tick(); await dispatchEvents();
         await update(s => { s.nextCycleAt = Date.now() + s.settings.intervalSeconds * 1000; });
       });
-    } catch (error) { notice(error.message); }
+    } catch (error) { notice(error.message, 'error'); }
     finally { busy = false; loopTimer = setTimeout(loop, Math.max(MIN_INTERVAL_SECONDS, Number(read().settings.intervalSeconds) || DEFAULT_SETTINGS.intervalSeconds) * 1000); }
   }
 
   // 界面
+  const BUBBLE_TTL_MS = 3800;
+  const BUBBLE_ERROR_TTL_MS = 6000;
+  const BUBBLE_MAX_CLOSED = 4;
+  const BUBBLE_MAX_OPEN = 3;
+  const ICON_SLIDERS = '<svg class="fab-icon fab-icon-main" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="6" x2="20" y2="6"></line><circle cx="9" cy="6" r="2.2" fill="currentColor"></circle><line x1="4" y1="12" x2="20" y2="12"></line><circle cx="15" cy="12" r="2.2" fill="currentColor"></circle><line x1="4" y1="18" x2="20" y2="18"></line><circle cx="10" cy="18" r="2.2" fill="currentColor"></circle></svg>';
+  const ICON_CLOSE = '<svg class="fab-icon fab-icon-close" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><line x1="6" y1="6" x2="18" y2="18"></line><line x1="18" y1="6" x2="6" y2="18"></line></svg>';
+  const ICON_CLOSE_SM = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><line x1="6" y1="6" x2="18" y2="18"></line><line x1="18" y1="6" x2="6" y2="18"></line></svg>';
+  const ICON_EYE = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"></path><circle cx="12" cy="12" r="3"></circle></svg>';
+  const ICON_EYE_OFF = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.94 10.94 0 0 1 12 19c-6.5 0-10-7-10-7a18.5 18.5 0 0 1 5.06-5.94"></path><path d="M9.9 4.24A10.94 10.94 0 0 1 12 4c6.5 0 10 7 10 7a18.5 18.5 0 0 1-2.16 3.19"></path><line x1="2" y1="2" x2="22" y2="22"></line></svg>';
   const host = document.createElement('div'); host.id = 'autodl-helper-host';
   document.documentElement.appendChild(host);
   const root = host.attachShadow({ mode: 'open' });
@@ -538,41 +547,279 @@
     }
     node.append(...children.filter(x => x != null)); return node;
   };
+  const svgNode = markup => {
+    const tpl = document.createElement('template');
+    tpl.innerHTML = markup;
+    return tpl.content.firstElementChild;
+  };
   const button = (text, fn, cls = '') => el('button', { type: 'button', onclick: fn, class: cls }, text);
   const input = (type, value, attrs = {}) => el('input', { type, value, ...attrs });
   const label = (text, field) => {
     field.setAttribute('aria-label', text);
-    return el('label', {}, el('span', {}, text), field);
+    return el('label', {}, el('span', { class: 'field-label' }, text), field);
+  };
+  const switchRow = (text, checkbox) => el('label', { class: 'check switch-row' },
+    el('span', { class: 'switch-text' }, text),
+    el('span', { class: 'switch' }, checkbox, el('span', { class: 'slider' })));
+  const secretField = (text, field) => {
+    field.setAttribute('aria-label', text);
+    field.classList.add('has-eye');
+    const eyeBtn = el('button', { type: 'button', class: 'eye-btn', title: '显示/隐藏内容', 'aria-label': '显示/隐藏内容' }, svgNode(ICON_EYE));
+    eyeBtn.addEventListener('click', () => {
+      const reveal = field.type === 'password';
+      field.type = reveal ? 'text' : 'password';
+      eyeBtn.replaceChildren(svgNode(reveal ? ICON_EYE_OFF : ICON_EYE));
+    });
+    return el('div', { class: 'field' },
+      el('span', { class: 'field-label' }, text),
+      el('div', { class: 'input-wrap' }, field, eyeBtn));
   };
   const section = (step, title, description, ...children) => el('section', { class: 'section' },
     el('h3', { class: 'section-title' }, ...(step ? [el('span', { class: 'step' }, String(step))] : []), title),
     description ? el('p', { class: 'muted' }, description) : null, ...children);
-  const safeAction = fn => async () => { try { await fn(); } catch (error) { notice(error.message); } };
+  const safeAction = fn => async () => { try { await fn(); } catch (error) { notice(error.message, 'error'); } };
   const style = el('style', {}, `
-    :host{all:initial;font:14px/1.6 system-ui,"Microsoft YaHei",sans-serif;color:#24334a}
-    *{box-sizing:border-box}button,input,select{font:inherit}button{cursor:pointer;border:1px solid #d5dfeb;border-radius:7px;padding:5px 10px;background:#fff;color:#24334a}
-    button:hover{background:#edf3fa}button:disabled{opacity:.5;cursor:wait}.primary{background:#225bd6;color:white;border-color:#225bd6}.primary:hover{background:#1949b4}.danger{color:#ba2c36}
-    .launcher{position:fixed;right:22px;bottom:24px;z-index:2147483646;box-shadow:0 4px 20px #1233;padding:12px 18px}
-    .panel{position:fixed;right:22px;bottom:80px;width:min(600px,calc(100vw - 24px));max-height:80vh;overflow:auto;background:#fff;border:1px solid #d5dfeb;border-radius:14px;box-shadow:0 14px 60px #10203940;z-index:2147483646;padding:18px}
-    .head,.bar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}.head strong{font-size:19px}.tabs{display:flex;gap:7px;flex-wrap:wrap;margin:14px 0}.selected{background:#e8efff;color:#225bd6}
-    .muted{color:#61728c;font-size:12px;white-space:pre-line}.notice{background:#fff3d9;border-radius:7px;padding:8px;margin:10px 0;white-space:pre-wrap}
-    .card{border:1px solid #e0e7f0;border-radius:10px;padding:12px;margin:10px 0;overflow-wrap:anywhere}.success{border-color:#8cca9f;background:#f2fcf5}
-    label{display:flex;flex-direction:column;gap:4px;margin:10px 0}input,select{width:100%;border:1px solid #cdd8e6;border-radius:7px;padding:7px;background:white;color:#24334a}input[type=checkbox]{width:auto;margin:0 6px 0 0}
-    .check{display:flex;flex-direction:row;align-items:center;margin:8px 0}.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.picks{display:flex;gap:6px;flex-wrap:wrap;max-height:155px;overflow:auto}.ordered{margin:6px 0;display:flex;gap:6px;align-items:center}.ordered span{flex:1}.row{display:flex;align-items:center;gap:7px}.row input{flex:1}
-    .status{font-size:12px;color:#225bd6}.log{font:12px/1.7 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere}hr{border:0;border-top:1px solid #e2e9f2;margin:16px 0}[hidden]{display:none!important}
-    .top{position:sticky;top:-18px;z-index:2;background:#fff;margin:-18px -18px 10px;padding:18px 18px 0;border-bottom:1px solid #e2e9f2}
-    .section{background:#f5f8fc;border:1px solid #e1e8f2;border-radius:12px;padding:14px;margin:12px 0;min-width:0}
-    .section-title{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:650;margin:0 0 7px}.step{display:inline-flex;align-items:center;justify-content:center;width:23px;height:23px;flex:none;border-radius:7px;background:#e4edff;color:#225bd6;font-size:12px}
-    .section .picks{margin:10px 0}.section label:last-child{margin-bottom:0}.section .grid label{margin:6px 0}.section fieldset{border:0;padding:0;margin:0;min-width:0}.section fieldset:disabled{opacity:.6}.section .ordered{background:#fff;border-radius:7px;padding:4px 7px}.section .ordered button{padding:2px 8px}
-    .section-title + .muted{margin:0 0 10px}.section-footer{border-top:1px solid #e1e8f2;padding-top:12px;margin-top:12px}.section-footer button{width:100%;padding:9px}.picker-title{color:#4d5f7a;font-size:12px}
-    @media(max-width:520px){.grid{grid-template-columns:1fr;gap:0}.panel{right:12px;padding:14px}.top{top:-14px;margin:-14px -14px 10px;padding:14px 14px 0}}
-    .instance-option{background:#fff;border:1px solid #e1e8f2;border-radius:9px;padding:10px;gap:4px}.instance-detail{display:flex;flex-direction:column;gap:3px;min-width:0}.instance-meta{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:12px}.state-badge{border-radius:5px;padding:1px 7px;background:#edf1f6;color:#61728c}.state-running{background:#e5f6eb;color:#18723b}.state-shutdown{background:#fdebed;color:#b32939}.driver-choices{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px;margin:10px 0}.driver-choices label.check{display:flex;align-items:center;gap:8px;margin:0;padding:8px 10px;min-height:38px;background:#fff;border:1px solid #d5dfeb;border-radius:7px;font-variant-numeric:tabular-nums}.driver-choices input[type=checkbox]{flex:none;margin:0}.driver-choices label:has(input:checked){background:#e8efff;border-color:#a7bff5}
+    :host{all:initial;position:fixed;right:22px;bottom:22px;z-index:2147483640;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;font-size:13.5px;line-height:1.55;color:#f5f5f7;pointer-events:none}
+    *,*::before,*::after{box-sizing:border-box}
+    [hidden]{display:none!important}
+    button,input,select{font:inherit}
+    button{cursor:pointer;border:1px solid rgba(255,255,255,.16);border-radius:9999px;padding:6px 13px;background:rgba(255,255,255,.09);color:rgba(255,255,255,.94);transition:background .18s ease,border-color .18s ease,color .18s ease,transform .16s cubic-bezier(.22,1,.36,1),box-shadow .18s ease}
+    button:hover:not(:disabled){background:rgba(255,255,255,.17);border-color:rgba(255,255,255,.28)}
+    button:active:not(:disabled){transform:scale(.96)}
+    button:disabled{opacity:.45;cursor:not-allowed}
+    button:focus-visible,input:focus-visible,select:focus-visible{outline:none;box-shadow:0 0 0 3px rgba(90,200,250,.32)}
+    .primary{background:linear-gradient(155deg,rgba(36,138,255,.95),rgba(10,104,230,.92));border-color:rgba(130,196,255,.45);color:#fff;font-weight:600;box-shadow:inset 0 1px 0 rgba(255,255,255,.32),0 6px 18px rgba(10,112,245,.32)}
+    .primary:hover:not(:disabled){background:linear-gradient(155deg,rgba(64,156,255,.98),rgba(20,118,242,.95));border-color:rgba(165,215,255,.6);box-shadow:inset 0 1px 0 rgba(255,255,255,.4),0 8px 22px rgba(10,112,245,.42)}
+    .danger{background:rgba(255,69,58,.15);border-color:rgba(255,69,58,.38);color:#ff8a82}
+    .danger:hover:not(:disabled){background:rgba(255,69,58,.26);border-color:rgba(255,105,97,.55);color:#ffb0aa}
+
+    .root{display:flex;flex-direction:column;align-items:flex-end;gap:12px;pointer-events:none}
+
+    /* 悬浮聊天气泡通知栈 */
+    .chat-stack{position:fixed;right:22px;bottom:92px;z-index:2147483647;display:flex;flex-direction:column;align-items:flex-end;gap:8px;max-width:340px;pointer-events:none}
+    .root.open .chat-stack{right:calc(min(560px,100vw - 32px) + 36px);bottom:28px}
+    .bubble{pointer-events:auto;cursor:pointer;max-width:340px;padding:9px 15px;border-radius:20px 20px 7px 20px;font-size:12.5px;font-weight:500;line-height:1.45;letter-spacing:.01em;color:rgba(255,255,255,.96);background:linear-gradient(155deg,rgba(48,48,56,.88),rgba(24,24,29,.84));backdrop-filter:blur(24px) saturate(185%);-webkit-backdrop-filter:blur(24px) saturate(185%);border:1px solid rgba(255,255,255,.22);box-shadow:inset 0 1px 0 rgba(255,255,255,.32),0 10px 28px rgba(0,0,0,.32);word-break:break-word;transform-origin:bottom right;animation:bubbleIn .28s cubic-bezier(.22,1,.36,1) forwards}
+    .bubble.out{animation:bubbleOut .22s ease forwards}
+    .bubble.kind-ok{border-color:rgba(52,199,89,.48);background:linear-gradient(155deg,rgba(28,64,42,.9),rgba(16,38,26,.86))}
+    .bubble.kind-warn{border-color:rgba(255,214,10,.45);background:linear-gradient(155deg,rgba(68,54,22,.9),rgba(40,32,14,.86))}
+    .bubble.kind-error{border-color:rgba(255,69,58,.55);background:linear-gradient(155deg,rgba(78,28,30,.92),rgba(46,16,18,.88))}
+    @keyframes bubbleIn{from{opacity:0;transform:translateY(10px) scale(.92)}to{opacity:1;transform:translateY(0) scale(1)}}
+    @keyframes bubbleOut{from{opacity:1;transform:translateY(0) scale(1)}to{opacity:0;transform:translateY(-6px) scale(.94)}}
+
+    /* Liquid Glass 展开面板 */
+    .panel{width:min(560px,calc(100vw - 32px));max-height:calc(100vh - 112px);overflow-y:auto;overflow-x:hidden;padding:0 18px 18px;border-radius:28px;color:#f5f5f7;background:linear-gradient(155deg,rgba(36,36,44,.86) 0%,rgba(16,16,22,.84) 100%);backdrop-filter:blur(28px) saturate(190%);-webkit-backdrop-filter:blur(28px) saturate(190%);border:1px solid rgba(255,255,255,.2);box-shadow:inset 0 1px 0 rgba(255,255,255,.32),inset 0 -1px 0 rgba(255,255,255,.08),0 24px 60px rgba(0,0,0,.44);pointer-events:auto;transform-origin:bottom right;opacity:0;transform:translateY(14px) scale(.94);transition:opacity .26s cubic-bezier(.22,1,.36,1),transform .3s cubic-bezier(.22,1,.36,1);scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.22) transparent}
+    .root.open .panel{opacity:1;transform:translateY(0) scale(1)}
+    .panel::-webkit-scrollbar,.picks::-webkit-scrollbar{width:6px;height:6px}
+    .panel::-webkit-scrollbar-thumb,.picks::-webkit-scrollbar-thumb{background:rgba(255,255,255,.22);border-radius:9999px}
+    .panel::-webkit-scrollbar-thumb:hover,.picks::-webkit-scrollbar-thumb:hover{background:rgba(255,255,255,.34)}
+    .panel::-webkit-scrollbar-track,.picks::-webkit-scrollbar-track{background:transparent}
+
+    /* 吸顶头部 */
+    .top{position:sticky;top:0;z-index:5;margin:0 -18px 12px;padding:16px 18px 12px;background:linear-gradient(180deg,rgba(34,34,42,.92) 0%,rgba(26,26,34,.84) 100%);backdrop-filter:blur(20px) saturate(180%);-webkit-backdrop-filter:blur(20px) saturate(180%);border-bottom:1px solid rgba(255,255,255,.1)}
+    .head,.bar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+    .title-group{display:flex;align-items:center;gap:9px;min-width:0;flex-wrap:wrap}
+    .head strong{font-size:15px;font-weight:650;letter-spacing:-.01em;color:rgba(255,255,255,.97)}
+    .status-pill{display:inline-flex;align-items:center;gap:6px;padding:2px 9px;border-radius:9999px;font-size:11px;font-weight:500;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.14);color:rgba(255,255,255,.88);white-space:nowrap}
+    .status-pill-dot{width:6px;height:6px;border-radius:50%;flex-shrink:0;background:#8e8e93}
+    .status-pill.ok{background:rgba(52,199,89,.18);border-color:rgba(52,199,89,.36);color:#8bf0a5}
+    .status-pill.ok .status-pill-dot{background:#34c759;box-shadow:0 0 7px #34c759}
+    .status-pill.warn{background:rgba(255,214,10,.16);border-color:rgba(255,214,10,.36);color:#ffe478}
+    .status-pill.warn .status-pill-dot{background:#ffd60a;box-shadow:0 0 7px #ffd60a}
+    .status-pill.err{background:rgba(255,69,58,.18);border-color:rgba(255,69,58,.4);color:#ff9c96}
+    .status-pill.err .status-pill-dot{background:#ff453a;box-shadow:0 0 7px #ff453a;animation:dotPulse 1.8s ease-in-out infinite}
+    .close-btn{width:28px;height:28px;padding:0;border-radius:9999px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.08);color:rgba(255,255,255,.84);display:inline-flex;align-items:center;justify-content:center;flex-shrink:0}
+    .close-btn:hover:not(:disabled){background:rgba(255,255,255,.2);color:#fff;transform:scale(1.06)}
+    .header-meta{margin-top:6px;display:flex;flex-direction:column;gap:2px}
+    .sub-caption{color:rgba(255,255,255,.52);font-size:11.5px}
+    .status-line{color:rgba(255,255,255,.72);font-size:12px;font-variant-numeric:tabular-nums}
+
+    /* 分段胶囊导航 */
+    .tabs{display:flex;gap:4px;margin:11px 0 0;padding:4px;border-radius:9999px;background:rgba(0,0,0,.28);border:1px solid rgba(255,255,255,.1);box-shadow:inset 0 1px 2px rgba(0,0,0,.28)}
+    .tabs button{flex:1;min-width:0;border:0;border-radius:9999px;padding:6px 8px;background:transparent;color:rgba(255,255,255,.68);font-size:12.5px;font-weight:500;white-space:nowrap}
+    .tabs button:hover:not(:disabled){background:rgba(255,255,255,.08);color:rgba(255,255,255,.92)}
+    .tabs button.selected{background:rgba(255,255,255,.18);color:#fff;font-weight:600;box-shadow:inset 0 1px 0 rgba(255,255,255,.28),0 2px 8px rgba(0,0,0,.26)}
+
+    /* 内联提示栏 */
+    .notice{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;border-radius:14px;padding:8px 12px;margin:10px 0 0;font-size:12.5px;line-height:1.45;background:rgba(255,214,10,.14);border:1px solid rgba(255,214,10,.34);color:#ffe999;white-space:pre-wrap;overflow-wrap:anywhere}
+    .notice.kind-ok{background:rgba(52,199,89,.14);border-color:rgba(52,199,89,.36);color:#9df2b3}
+    .notice.kind-error{background:rgba(255,69,58,.16);border-color:rgba(255,69,58,.4);color:#ffb0aa}
+    .notice-close{width:20px;height:20px;padding:0;border:0;border-radius:9999px;background:transparent;color:inherit;opacity:.75;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0}
+    .notice-close:hover:not(:disabled){background:rgba(255,255,255,.14);opacity:1}
+
+    /* 统计玻璃卡 */
+    .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:2px 0 12px}
+    .stat-card{padding:10px 8px;border-radius:18px;text-align:center;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.11);box-shadow:inset 0 1px 0 rgba(255,255,255,.14)}
+    .stat-val{font-size:19px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.02em;color:#fff;line-height:1.2}
+    .stat-card.active .stat-val{color:#64d2ff}
+    .stat-card.success .stat-val{color:#34c759}
+    .stat-card.cancelled .stat-val{color:rgba(255,255,255,.62)}
+    .stat-label{margin-top:2px;font-size:11px;color:rgba(255,255,255,.62)}
+
+    /* 内凹玻璃分组 */
+    .section{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);border-radius:20px;padding:14px;margin:12px 0;min-width:0;box-shadow:inset 0 1px 0 rgba(255,255,255,.1)}
+    .section-title{display:flex;align-items:center;gap:8px;font-size:13.5px;font-weight:600;margin:0 0 6px;color:rgba(255,255,255,.95)}
+    .section-title + .muted{margin:0 0 10px}
+    .step{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;flex:none;border-radius:9999px;background:rgba(10,132,255,.24);border:1px solid rgba(100,210,255,.35);color:#7cd4ff;font-size:11.5px;font-weight:700;font-variant-numeric:tabular-nums}
+    .section .picks{margin:10px 0}
+    .section label:last-child{margin-bottom:0}
+    .section .grid label{margin:6px 0}
+    .section fieldset{border:0;padding:0;margin:0;min-width:0}
+    .section fieldset:disabled{opacity:.52}
+    .section-footer{border-top:1px solid rgba(255,255,255,.1);padding-top:12px;margin-top:12px}
+    .section-footer button{width:100%;padding:10px 16px;font-size:13.5px}
+    .picker-title{color:rgba(255,255,255,.66);font-size:11.5px;font-weight:500}
+    .muted{color:rgba(255,255,255,.62);font-size:12px;line-height:1.5;white-space:pre-line;margin:4px 0}
+
+    /* 表单控件 */
+    label,.field{display:flex;flex-direction:column;gap:5px;margin:10px 0}
+    .field-label{font-size:11.5px;font-weight:500;color:rgba(255,255,255,.68);padding-left:6px}
+    input,select{width:100%;border:1px solid rgba(255,255,255,.16);border-radius:12px;padding:7px 12px;background:rgba(0,0,0,.28);color:#f5f5f7;font-size:13px;outline:none;transition:border-color .18s ease,background .18s ease,box-shadow .18s ease;font-variant-numeric:tabular-nums}
+    input::placeholder{color:rgba(255,255,255,.35)}
+    input:focus,select:focus{border-color:rgba(90,200,250,.72);background:rgba(0,0,0,.38);box-shadow:0 0 0 3px rgba(90,200,250,.18)}
+    input:disabled,select:disabled{opacity:.5;cursor:not-allowed}
+    select{appearance:none;-webkit-appearance:none;padding-right:32px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='rgba(255,255,255,0.72)' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 11px center}
+    select option{background:#1c1c24;color:#f5f5f7}
+    input[type=checkbox]{width:15px;height:15px;margin:0;accent-color:#0a84ff;flex:none}
+    .input-wrap{position:relative;display:flex;align-items:center}
+    .has-eye{padding-right:38px}
+    .eye-btn{position:absolute;right:6px;width:26px;height:26px;padding:0;border:0;border-radius:9999px;background:transparent;color:rgba(255,255,255,.62);display:inline-flex;align-items:center;justify-content:center}
+    .eye-btn:hover:not(:disabled){background:rgba(255,255,255,.14);color:#fff}
+
+    /* iOS 胶囊开关 */
+    .switch-row{display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:12px;margin:8px 0;padding:3px 4px;cursor:pointer;user-select:none}
+    .switch-text{font-size:13px;color:rgba(255,255,255,.92)}
+    .switch{position:relative;display:inline-block;width:42px;height:24px;flex-shrink:0}
+    .switch input{opacity:0;width:0;height:0;position:absolute;margin:0}
+    .slider{position:absolute;inset:0;border-radius:9999px;background:rgba(255,255,255,.2);border:1px solid rgba(255,255,255,.14);transition:background .22s ease,border-color .22s ease}
+    .slider::before{content:"";position:absolute;width:18px;height:18px;left:2px;top:2px;border-radius:9999px;background:#fff;box-shadow:0 2px 6px rgba(0,0,0,.3);transition:transform .24s cubic-bezier(.22,1,.36,1)}
+    .switch input:checked + .slider{background:#34c759;border-color:rgba(255,255,255,.24)}
+    .switch input:checked + .slider::before{transform:translateX(18px)}
+    .switch input:focus-visible + .slider{box-shadow:0 0 0 3px rgba(90,200,250,.32)}
+
+    /* 选择器与实例卡片 */
+    .check{display:flex;flex-direction:row;align-items:center;margin:8px 0;cursor:pointer}
+    .grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+    .picks{display:flex;gap:7px;flex-wrap:wrap;max-height:164px;overflow-y:auto;padding:2px 0}
+    .picks button{padding:5px 12px;font-size:12.5px;border-radius:9999px;background:rgba(255,255,255,.07);border-color:rgba(255,255,255,.14)}
+    .picks button.selected{background:rgba(10,132,255,.26);border-color:rgba(100,210,255,.55);color:#bfeaff;font-weight:600;box-shadow:inset 0 1px 0 rgba(255,255,255,.2)}
+    .ordered{margin:6px 0;display:flex;gap:6px;align-items:center;background:rgba(0,0,0,.22);border:1px solid rgba(255,255,255,.09);border-radius:9999px;padding:4px 6px 4px 12px;font-size:12.5px}
+    .ordered span{flex:1;color:rgba(255,255,255,.92);font-variant-numeric:tabular-nums}
+    .ordered button{padding:2px 9px;font-size:12px;border-radius:9999px}
+    .instance-option{background:rgba(0,0,0,.2);border:1px solid rgba(255,255,255,.11);border-radius:14px;padding:10px 12px;gap:10px;transition:background .18s ease,border-color .18s ease}
+    .instance-option:hover{background:rgba(255,255,255,.07);border-color:rgba(255,255,255,.2)}
+    .instance-option:has(input:checked){background:rgba(10,132,255,.18);border-color:rgba(100,210,255,.46)}
+    .instance-detail{display:flex;flex-direction:column;gap:4px;min-width:0;flex:1}
+    .instance-detail strong{font-size:13px;color:rgba(255,255,255,.96);overflow-wrap:anywhere}
+    .instance-meta{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:12px;color:rgba(255,255,255,.78);font-variant-numeric:tabular-nums}
+    .state-badge{border-radius:9999px;padding:1px 8px;font-size:11px;font-weight:600;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.16);color:rgba(255,255,255,.78)}
+    .state-running{background:rgba(52,199,89,.18);border-color:rgba(52,199,89,.4);color:#8bf0a5}
+    .state-shutdown{background:rgba(255,69,58,.18);border-color:rgba(255,69,58,.4);color:#ff9c96}
+    .state-pending{background:rgba(255,214,10,.16);border-color:rgba(255,214,10,.36);color:#ffe478}
+    .driver-choices{display:grid;grid-template-columns:repeat(auto-fill,minmax(136px,1fr));gap:8px;margin:10px 0}
+    .driver-choices label.check{display:flex;align-items:center;gap:8px;margin:0;padding:7px 11px;min-height:36px;background:rgba(0,0,0,.22);border:1px solid rgba(255,255,255,.13);border-radius:12px;font-size:12.5px;font-variant-numeric:tabular-nums;transition:background .18s ease,border-color .18s ease}
+    .driver-choices label.check:hover{background:rgba(255,255,255,.08)}
+    .driver-choices label:has(input:checked){background:rgba(10,132,255,.24);border-color:rgba(100,210,255,.52);color:#d6f1ff}
+
+    /* 任务卡片与日志 */
+    .card{border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.06);border-radius:18px;padding:13px 14px;margin:10px 0;overflow-wrap:anywhere;box-shadow:inset 0 1px 0 rgba(255,255,255,.1);transition:border-color .2s ease,background .2s ease}
+    .card.active{border-color:rgba(100,210,255,.32);background:linear-gradient(155deg,rgba(16,44,68,.38),rgba(255,255,255,.05))}
+    .card.success{border-color:rgba(52,199,89,.42);background:linear-gradient(155deg,rgba(22,68,40,.42),rgba(255,255,255,.05))}
+    .card.cancelled{border-color:rgba(255,255,255,.12);background:rgba(255,255,255,.04);opacity:.9}
+    .card.reconciling{border-color:rgba(255,214,10,.4);background:linear-gradient(155deg,rgba(68,54,20,.38),rgba(255,255,255,.04))}
+    .card-title{font-size:13.5px;font-weight:600;color:rgba(255,255,255,.97)}
+    .card-message{font-size:12.5px;color:rgba(255,255,255,.88);margin:4px 0 6px}
+    .task-meta{display:flex;flex-direction:column;gap:2px;padding-top:6px;margin-top:6px;border-top:1px solid rgba(255,255,255,.08)}
+    .task-actions-footer{margin-top:9px}
+    .status-chip{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;margin:4px 0 2px;border-radius:9999px;font-size:11px;font-weight:600;background:rgba(100,210,255,.16);border:1px solid rgba(100,210,255,.34);color:#8ad8ff}
+    .status-chip::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+    .card.active .status-chip::before{animation:dotPulse 1.8s ease-in-out infinite}
+    .card.success .status-chip{background:rgba(52,199,89,.18);border-color:rgba(52,199,89,.4);color:#8bf0a5}
+    .card.cancelled .status-chip{background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.18);color:rgba(255,255,255,.68)}
+    .card.reconciling .status-chip{background:rgba(255,214,10,.16);border-color:rgba(255,214,10,.4);color:#ffe478}
+    .empty-state{text-align:center;padding:24px 14px;border-radius:18px;background:rgba(255,255,255,.04);border:1px dashed rgba(255,255,255,.14);color:rgba(255,255,255,.62);font-size:12.5px}
+    .log-list{display:flex;flex-direction:column;gap:6px}
+    .log{font:12px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace;color:rgba(255,255,255,.86);padding:7px 10px;border-radius:12px;background:rgba(0,0,0,.22);border:1px solid rgba(255,255,255,.08);white-space:pre-wrap;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+    .settings-actions{justify-content:flex-end;margin-top:4px}
+    .settings-actions .primary{flex:1}
+
+    /* 悬浮圆形气泡按钮 (FAB) */
+    .fab{pointer-events:auto;position:relative;width:56px;height:56px;padding:0;border-radius:9999px;border:1px solid rgba(255,255,255,.28);background:radial-gradient(circle at 30% 24%,rgba(255,255,255,.34),rgba(255,255,255,0) 56%),linear-gradient(155deg,rgba(46,46,56,.86),rgba(18,18,22,.84));backdrop-filter:blur(26px) saturate(195%);-webkit-backdrop-filter:blur(26px) saturate(195%);box-shadow:inset 0 1px 1px rgba(255,255,255,.45),inset 0 -2px 6px rgba(0,0,0,.25),0 14px 36px rgba(0,0,0,.38);color:#fff;display:inline-flex;align-items:center;justify-content:center;transition:transform .24s cubic-bezier(.22,1,.36,1),box-shadow .24s ease}
+    .fab:hover:not(:disabled){transform:translateY(-2px) scale(1.05);background:radial-gradient(circle at 30% 24%,rgba(255,255,255,.4),rgba(255,255,255,0) 58%),linear-gradient(155deg,rgba(54,54,66,.9),rgba(22,22,28,.88));border-color:rgba(255,255,255,.36);box-shadow:inset 0 1px 1px rgba(255,255,255,.55),inset 0 -2px 6px rgba(0,0,0,.25),0 18px 42px rgba(0,0,0,.44)}
+    .fab:active:not(:disabled){transform:scale(.94)}
+    .fab-icon{position:absolute;transition:transform .28s cubic-bezier(.22,1,.36,1),opacity .2s ease}
+    .fab-icon-close{opacity:0;transform:rotate(-90deg) scale(.6)}
+    .root.open .fab-icon-main{opacity:0;transform:rotate(90deg) scale(.6)}
+    .root.open .fab-icon-close{opacity:1;transform:rotate(0deg) scale(1)}
+    .fab-dot{position:absolute;top:2px;right:2px;width:13px;height:13px;border-radius:9999px;background:#8e8e93;border:2px solid rgba(28,28,32,.9);box-shadow:0 0 8px rgba(0,0,0,.4);transition:background .2s ease,box-shadow .2s ease}
+    .fab-dot.ok{background:#34c759;box-shadow:0 0 10px rgba(52,199,89,.9)}
+    .fab-dot.warn{background:#ffd60a;box-shadow:0 0 10px rgba(255,214,10,.85)}
+    .fab-dot.err{background:#ff453a;box-shadow:0 0 10px rgba(255,69,58,.9);animation:dotPulse 1.8s ease-in-out infinite}
+    .fab-badge{position:absolute;left:-3px;bottom:-2px;min-width:20px;height:20px;padding:0 5px;border-radius:9999px;background:linear-gradient(155deg,#248aff,#0a68e6);border:2px solid rgba(24,24,30,.92);color:#fff;font-size:11px;font-weight:700;line-height:16px;text-align:center;font-variant-numeric:tabular-nums;box-shadow:0 3px 10px rgba(10,112,245,.45)}
+
+    @keyframes dotPulse{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(1.16);opacity:.76}}
+    @media(max-width:940px){.root.open .chat-stack{top:12px;right:12px;bottom:auto}}
+    @media(max-width:560px){:host{right:12px;bottom:14px}.chat-stack{right:12px;bottom:82px;max-width:calc(100vw - 24px)}.root.open .chat-stack{top:12px;right:12px;bottom:auto}.grid{grid-template-columns:1fr;gap:0}.panel{width:calc(100vw - 24px);padding:0 14px 14px;border-radius:24px}.top{margin:0 -14px 10px;padding:14px 14px 10px}}
+    @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
   `);
-  const panel = el('section', { class: 'panel', hidden: true });
-  const launcher = button('AutoDL 抢卡', () => { panel.hidden = !panel.hidden; renderTasks(); }, 'launcher primary');
-  const noticeBox = el('div', { class: 'notice', hidden: true });
-  function notice(text) { noticeBox.textContent = text; noticeBox.hidden = !text; }
-  const statusLine = el('div', { class: 'muted' });
+  const uiRoot = el('div', { class: 'root' });
+  const chatStack = el('div', { class: 'chat-stack' });
+  const panel = el('section', { class: 'panel', role: 'dialog', 'aria-label': NAME, hidden: true });
+  const launcherDot = el('span', { class: 'fab-dot' });
+  const launcherBadge = el('span', { class: 'fab-badge', hidden: true });
+  let panelOpen = false, hideTimer = null;
+  const launcher = el('button', { type: 'button', class: 'fab launcher', 'aria-label': NAME, 'aria-expanded': 'false', title: NAME,
+    onclick: () => setPanelOpen(!panelOpen) }, svgNode(ICON_SLIDERS), svgNode(ICON_CLOSE), launcherDot, launcherBadge);
+  function setPanelOpen(nextOpen) {
+    clearTimeout(hideTimer);
+    panelOpen = Boolean(nextOpen);
+    launcher.setAttribute('aria-expanded', String(panelOpen));
+    launcher.setAttribute('aria-label', panelOpen ? '收起控制面板' : launcher.title);
+    if (panelOpen) {
+      panel.hidden = false;
+      void panel.offsetHeight;
+      uiRoot.classList.add('open');
+      renderTasks();
+    } else {
+      uiRoot.classList.remove('open');
+      hideTimer = setTimeout(() => { if (!panelOpen) panel.hidden = true; }, 260);
+    }
+  }
+  function pushBubble(text, kind = 'neutral') {
+    if (!text) return;
+    const maxCount = panelOpen ? BUBBLE_MAX_OPEN : BUBBLE_MAX_CLOSED;
+    while (chatStack.children.length >= maxCount) chatStack.firstElementChild.remove();
+    const bubble = el('div', { class: `bubble kind-${kind}`, title: '点击关闭' }, text);
+    let dismissed = false, timer = null;
+    const dismiss = () => {
+      if (dismissed) return;
+      dismissed = true;
+      clearTimeout(timer);
+      bubble.classList.add('out');
+      setTimeout(() => bubble.remove(), 240);
+    };
+    const startTimer = () => {
+      clearTimeout(timer);
+      timer = setTimeout(dismiss, kind === 'error' ? BUBBLE_ERROR_TTL_MS : BUBBLE_TTL_MS);
+    };
+    bubble.addEventListener('click', dismiss);
+    bubble.addEventListener('mouseenter', () => clearTimeout(timer));
+    bubble.addEventListener('mouseleave', startTimer);
+    chatStack.append(bubble);
+    startTimer();
+  }
+  const noticeText = el('span');
+  const noticeBox = el('div', { class: 'notice', hidden: true },
+    noticeText, el('button', { type: 'button', class: 'notice-close', title: '关闭提示', 'aria-label': '关闭提示',
+      onclick: () => notice('') }, svgNode(ICON_CLOSE_SM)));
+  function notice(text, kind = 'warn') {
+    noticeText.textContent = text;
+    noticeBox.className = `notice kind-${kind}`;
+    noticeBox.hidden = !text;
+    if (text) pushBubble(text, kind);
+  }
+  const statusPillText = el('span', {}, '等待登录');
+  const statusPill = el('span', { class: 'status-pill' }, el('span', { class: 'status-pill-dot' }), statusPillText);
+  const statusLine = el('div', { class: 'status-line' });
   const views = {}, tabs = el('nav', { class: 'tabs' });
   function show(name) {
     for (const [key, view] of Object.entries(views)) view.hidden = key !== name;
@@ -585,60 +832,105 @@
     const b = button(title, () => show(name)); b.dataset.name = name; tabs.append(b);
     views[name] = el('div', { hidden: name !== 'tasks' });
   }
+  const closeBtn = el('button', { type: 'button', class: 'close-btn', title: '收起', 'aria-label': '收起',
+    onclick: () => setPanelOpen(false) }, svgNode(ICON_CLOSE_SM));
   panel.append(el('div', { class: 'top' },
-    el('header', { class: 'head' }, el('strong', {}, `${NAME} v${VERSION}`), button('收起', () => { panel.hidden = true; })),
-    el('div', { class: 'muted' }, '普通容器实例 · 按量计费 · 保持本页面打开'), statusLine, noticeBox, tabs), ...Object.values(views));
-  root.append(style, panel, launcher);
+    el('header', { class: 'head' },
+      el('div', { class: 'title-group' }, el('strong', {}, `${NAME} v${VERSION}`), statusPill), closeBtn),
+    el('div', { class: 'header-meta' },
+      el('div', { class: 'sub-caption' }, '普通容器实例 · 按量计费 · 保持本页面打开'), statusLine),
+    noticeBox, tabs), ...Object.values(views));
+  uiRoot.append(chatStack, panel, launcher);
+  root.append(style, uiRoot);
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && panelOpen) setPanelOpen(false); });
+  let taskStatusSnapshot = null;
   function renderTasks() {
     const s = read(), account = session().account;
     const current = s.tasks.filter(t => t.account === account);
     const count = current.filter(active).length;
-    launcher.textContent = `AutoDL 抢卡 · ${count} 待完成`;
-    statusLine.textContent = !session().token ? '等待登录；已保存的任务继续保留' :
+    const successCount = current.filter(t => t.status === 'success').length;
+    const cancelledCount = current.filter(t => t.status === 'cancelled').length;
+    const nextSnapshot = new Map(s.tasks.map(t => [t.id, t.status]));
+    if (taskStatusSnapshot) {
+      for (const t of current) {
+        if (taskStatusSnapshot.get(t.id) === 'active' && t.status === 'success') pushBubble(`抢卡成功：${t.name}`, 'ok');
+      }
+    }
+    taskStatusSnapshot = nextSnapshot;
+    const loggedIn = !!session().token;
+    const dotTone = !loggedIn ? 'err' : count > 0 ? (runner ? 'ok' : 'warn') : 'ok';
+    const pillLabel = !loggedIn ? '等待登录' : count > 0 ? (runner ? '监控中' : '等待轮次') : '已就绪';
+    launcherDot.className = `fab-dot ${dotTone}`;
+    statusPill.className = `status-pill ${dotTone}`;
+    statusPillText.textContent = pillLabel;
+    launcherBadge.textContent = String(count);
+    launcherBadge.hidden = count === 0;
+    launcher.title = `${NAME} · ${count} 待完成`;
+    launcher.setAttribute('aria-label', panelOpen ? '收起控制面板' : launcher.title);
+    statusLine.textContent = !loggedIn ? '等待登录；已保存的任务继续保留' :
       `${count} 个任务待完成 · ${runner ? '此页面执行监控' : '等待执行轮次 / 其他页面监控'} · ${s.settings.intervalSeconds} 秒间隔`;
-    views.tasks.replaceChildren(el('p', { class: 'muted' }, '两种模式独立完成。创建请求发出后，取消任务不会撤回请求或关闭实例。'));
-    if (!current.length) views.tasks.append(el('p', {}, '还没有任务。选择“抢开机”或“抢新实例”开始。'));
+    const statsRow = el('div', { class: 'stats' },
+      el('div', { class: 'stat-card active' }, el('div', { class: 'stat-val' }, String(count)), el('div', { class: 'stat-label' }, '监控中')),
+      el('div', { class: 'stat-card success' }, el('div', { class: 'stat-val' }, String(successCount)), el('div', { class: 'stat-label' }, '已成功')),
+      el('div', { class: 'stat-card cancelled' }, el('div', { class: 'stat-val' }, String(cancelledCount)), el('div', { class: 'stat-label' }, '已取消')));
+    views.tasks.replaceChildren(statsRow, el('p', { class: 'muted' }, '两种模式独立完成。创建请求发出后，取消任务不会撤回请求或关闭实例。'));
+    if (!current.length) views.tasks.append(el('div', { class: 'empty-state' }, '还没有任务，选择“抢开机”或“抢新实例”开始。'));
     for (const t of current) {
-      const card = el('article', { class: `card ${t.status === 'success' ? 'success' : ''}` });
-      const actions = el('div', { class: 'bar' }, el('strong', {}, t.name));
+      const reconciling = awaitingReconciliation(t);
+      const card = el('article', { class: `card ${t.status}${reconciling ? ' reconciling' : ''}` });
+      const actions = el('div', { class: 'bar' }, el('strong', { class: 'card-title' }, t.name));
       if (active(t)) actions.append(button('取消任务', safeAction(async () => {
+        let hadIntent = false;
         await update(s => { const task = s.tasks.find(x => x.id === t.id); if (active(task)) {
+          hadIntent = !!task.intent;
           task.status = 'cancelled'; task.message = task.intent ? '已取消，已发送创建请求请核对控制台' : '已由你取消';
         } });
+        pushBubble(hadIntent ? `已取消：${t.name}，请核对控制台创建结果` : `已取消任务：${t.name}`, hadIntent ? 'warn' : 'neutral');
       }), 'danger'));
       else {
-        const remove = button('移除记录', safeAction(async () => { await update(s => removeTask(s, t.id)); }));
+        const remove = button('移除记录', safeAction(async () => {
+          await update(s => removeTask(s, t.id));
+          pushBubble(`已移除记录：${t.name}`, 'neutral');
+        }));
         remove.disabled = !canRemoveTask(t); actions.append(remove);
       }
-      card.append(actions, el('div', { class: 'status' }, { active: '监控中', success: '已成功', cancelled: '已取消' }[t.status]),
-        el('div', {}, t.message || '等待首次检查'));
-      if (t.kind === 'new') card.append(el('div', { class: 'muted' },
+      const meta = el('div', { class: 'task-meta' });
+      if (t.kind === 'new') meta.append(el('div', { class: 'muted' },
         `${t.config.gpus.join(' → ')} · ${t.config.gpuCount} 卡 · ${t.config.regions.map(r => r.name).join(' → ')}${t.config.minMemoryGb ? ` · 内存≥${t.config.minMemoryGb}GB` : ''}\n镜像：${t.config.image.name}`));
-      if (t.kind === 'new') card.append(el('div', { class: 'muted' },
+      if (t.kind === 'new') meta.append(el('div', { class: 'muted' },
         `实际额外扩容：${t.config.expandGb}GB · 主机可扩容≥${t.config.minExpandGb}GB` +
         `${t.config.minCpuCores ? ` · 实例 CPU≥${t.config.minCpuCores}核` : ''}${t.config.minCpuPerGpu ? ` · 每卡 CPU≥${t.config.minCpuPerGpu}核` : ''}`));
       if (t.kind === 'new') {
         const { min, max } = priceRange(t.config);
-        if (min || max) card.append(el('div', { class: 'muted' }, `折后单卡价格：${min}–${max || '不限'}元/小时`));
+        if (min || max) meta.append(el('div', { class: 'muted' }, `折后单卡价格：${min}–${max || '不限'}元/小时`));
       }
-      if (t.quote) card.append(el('div', { class: 'muted' },
+      if (t.quote) meta.append(el('div', { class: 'muted' },
         `下单前报价：${yuan(t.quote.gpuHourlyMilli / t.config.gpuCount)}元/卡/小时 · GPU 合计${yuan(t.quote.gpuHourlyMilli)}元/小时 · 数据盘${yuan(t.quote.diskDailyMilli)}元/天`));
-      if (t.kind === 'clone') card.append(el('div', { class: 'muted' }, `克隆源：${t.sourceUuid}\n系统盘＋数据盘 · 地区固定为源实例地区 · 原实例保留\n目标：${t.targetFilters ? `${t.targetFilters.gpus.join(' → ')} · ${t.targetFilters.gpuCount} 卡${t.targetFilters.minMemoryGb ? ` · 内存≥${t.targetFilters.minMemoryGb}GB` : ''}` : '沿用原型号和卡数'}`));
-      if (t.instanceUuid) card.append(el('div', { class: 'muted' }, `实例：${t.instanceUuid}`));
-      if (t.marker) card.append(el('div', { class: 'muted' }, `创建核对名称：${t.marker}`));
-      if ((active(t) || t.status === 'cancelled') && t.intent && Date.now() - t.intent.at > 120_000) card.append(button(active(t) ? '已核对未创建，重新尝试' : '已核对未创建，结束核对', safeAction(async () => {
-        if (!window.confirm(`请先到控制台核对不存在名称为 ${t.marker} 的实例和正在创建的实例。${active(t) ? '确认后重新发送创建请求？' : '确认后结束核对？不会重新下单。'}`)) return;
-        await update(s => { const task = s.tasks.find(x => x.id === t.id); if (task && !task.instanceUuid && task.intent?.at === t.intent.at) {
-          task.intent = null; task.nextAt = 0; task.message = active(task) ? '你已核对未创建，继续抢卡' : '已取消；你已核对未创建';
-        } });
-      })));
+      if (t.kind === 'clone') meta.append(el('div', { class: 'muted' }, `克隆源：${t.sourceUuid}\n系统盘＋数据盘 · 地区固定为源实例地区 · 原实例保留\n目标：${t.targetFilters ? `${t.targetFilters.gpus.join(' → ')} · ${t.targetFilters.gpuCount} 卡${t.targetFilters.minMemoryGb ? ` · 内存≥${t.targetFilters.minMemoryGb}GB` : ''}` : '沿用原型号和卡数'}`));
+      if (t.instanceUuid) meta.append(el('div', { class: 'muted' }, `实例：${t.instanceUuid}`));
+      if (t.marker) meta.append(el('div', { class: 'muted' }, `创建核对名称：${t.marker}`));
       const event = s.events.find(e => e.id === t.id);
-      if (event?.error) card.append(el('div', { class: 'muted' }, `${event.error}；通知稍后重试`));
+      if (event?.error) meta.append(el('div', { class: 'muted' }, `${event.error}；通知稍后重试`));
+      card.append(actions,
+        el('div', { class: 'status-chip' }, reconciling ? '待核对' : { active: '监控中', success: '已成功', cancelled: '已取消' }[t.status]),
+        el('div', { class: 'card-message' }, t.message || '等待首次检查'),
+        ...(meta.children.length ? [meta] : []));
+      if ((active(t) || t.status === 'cancelled') && t.intent && Date.now() - t.intent.at > 120_000) {
+        card.append(el('div', { class: 'task-actions-footer' }, button(active(t) ? '已核对未创建，重新尝试' : '已核对未创建，结束核对', safeAction(async () => {
+          if (!window.confirm(`请先到控制台核对不存在名称为 ${t.marker} 的实例和正在创建的实例。${active(t) ? '确认后重新发送创建请求？' : '确认后结束核对？不会重新下单。'}`)) return;
+          await update(s => { const task = s.tasks.find(x => x.id === t.id); if (task && !task.instanceUuid && task.intent?.at === t.intent.at) {
+            task.intent = null; task.nextAt = 0; task.message = active(task) ? '你已核对未创建，继续抢卡' : '已取消；你已核对未创建';
+          } });
+          pushBubble(`已清除核对标记：${t.name}`, 'neutral');
+        }))));
+      }
       views.tasks.append(card);
     }
     const foreign = s.tasks.filter(t => t.account !== account && active(t)).length;
     if (foreign) views.tasks.append(el('p', { class: 'muted' }, `其他账号有 ${foreign} 个待完成任务；切回对应账号后自动继续。`));
-    views.logs.replaceChildren(...s.logs.map(l => el('div', { class: 'log' }, `${new Date(l.at).toLocaleString()} ${l.text}`)));
+    views.logs.replaceChildren(s.logs.length
+      ? el('div', { class: 'log-list' }, ...s.logs.map(l => el('div', { class: 'log' }, `${new Date(l.at).toLocaleString()}  ${l.text}`)))
+      : el('div', { class: 'empty-state' }, '暂无日志记录。'));
   }
   onState = renderTasks;
   GM_addValueChangeListener(KEY, () => renderTasks());
@@ -650,7 +942,7 @@
     autoTimers.set(key, setTimeout(async () => {
       autoTimers.delete(key);
       try { await fn(); } catch (error) {
-        notice(error.message);
+        notice(error.message, 'error');
         if (error instanceof ApiError && session().token && error.code !== 'AccountChanged') autoLoad(key, fn, 10000);
       }
     }, delay));
@@ -692,13 +984,16 @@
       if (!account) throw new Error('请先登录 AutoDL');
       const rows = [...selectedInstances.values()];
       const targetFilters = existingMode.value === 'clone' ? readCloneFilters() : null;
+      let added = 0;
       await update(s => { for (const r of rows) {
         if (s.tasks.some(t => t.account === account && active(t) && (t.sourceUuid || t.instanceUuid) === r.uuid)) continue;
         const id = uid(), cloning = existingMode.value === 'clone';
         s.tasks.push({ id, kind: existingMode.value, name: `${cloning ? '克隆：' : ''}${r.name || r.uuid}`, account,
           ...(cloning ? { sourceUuid: r.uuid, marker: `ADLH-${id}`, targetFilters } : { instanceUuid: r.uuid }),
           status: 'active', createdAt: Date.now(), message: cloning ? '等待克隆（含数据盘）' : '等待抢开机', nextAt: 0 });
+        added++;
       } });
+      pushBubble(added ? `已添加 ${added} 个${existingMode.value === 'clone' ? '克隆' : '抢开机'}任务` : '所选实例已在监控中', added ? 'ok' : 'neutral');
       show('tasks'); loop();
     }), 'primary')));
 
@@ -851,9 +1146,10 @@
         minCpuCores: Number(minCpu.value), minCpuPerGpu: Number(minCpuPerGpu.value), minGpuPriceYuan: Number(minGpuPrice.value), maxGpuPriceYuan: Number(maxGpuPrice.value), image };
       validateNew(c);
       const account = session().account; if (!account) throw new Error('请先登录 AutoDL');
-      const id = uid();
-      await update(s => { s.tasks.push({ id, marker: `ADLH-${id}`, kind: 'new', name: taskName.value.trim() || `新实例任务 ${s.tasks.length + 1}`,
+      const id = uid(), name = taskName.value.trim();
+      await update(s => { s.tasks.push({ id, marker: `ADLH-${id}`, kind: 'new', name: name || `新实例任务 ${s.tasks.length + 1}`,
         account, config: c, status: 'active', createdAt: Date.now(), nextAt: 0, message: '等待空闲 GPU' }); });
+      pushBubble(`已启动新实例任务${name ? `：${name}` : ''}`, 'ok');
       show('tasks'); loop();
     }), 'primary');
   function refreshNewForm() {
@@ -961,20 +1257,20 @@
   const sendKey = input('password', settings.sendKey, { placeholder: '可选，填写 Server酱 SendKey', autocomplete: 'off' });
   views.settings.append(section(null, '监控频率', '所有任务共用一个检查间隔。', label('全局检查间隔（秒，最小 5，默认 10）', interval)),
     section(null, '本地提醒', '首次点击“测试提醒”解锁声音；浏览器可能限制后台定时器和声音。',
-      el('label', { class: 'check' }, sound, '提示音'), el('label', { class: 'check' }, desktop, '浏览器桌面通知')),
+      switchRow('提示音', sound), switchRow('浏览器桌面通知', desktop)),
     section(null, '微信通知 · 可选', 'SendKey 只保存在本机油猴存储中。请到 Server酱后台绑定微信推送渠道。',
-      el('label', { class: 'check' }, server, '启用 Server酱微信通知（可选）'), label('Server酱 SendKey', sendKey)),
-    el('div', { class: 'bar' },
+      switchRow('启用 Server酱微信通知（可选）', server), secretField('Server酱 SendKey', sendKey)),
+    el('div', { class: 'bar settings-actions' },
     button('保存设置', safeAction(async () => {
       const n = Number(interval.value); if (!Number.isInteger(n) || n < MIN_INTERVAL_SECONDS) throw new Error(`检查间隔应为至少 ${MIN_INTERVAL_SECONDS} 秒的整数`);
       if (server.checked) serverChanUrl(sendKey.value.trim());
       await update(s => { s.settings = { intervalSeconds: n, sound: sound.checked, desktop: desktop.checked,
-        serverChan: server.checked, sendKey: sendKey.value.trim() }; }); notice('设置已保存');
+        serverChan: server.checked, sendKey: sendKey.value.trim() }; }); notice('设置已保存', 'ok');
     }), 'primary'), button('测试提醒', safeAction(async () => {
       if (sound.checked) await beep();
       if (desktop.checked) GM_notification({ title: NAME, text: '测试提醒：通知已启用', timeout: 8000 });
       if (server.checked) await sendServer(sendKey.value.trim(), `${NAME}测试`, 'Server酱可选通知已连接');
-      notice('测试提醒已发送');
+      notice('测试提醒已发送', 'ok');
     }))));
   show('tasks'); loop();
   if (session().token) { autoLoad('regions', loadRegions, 0); autoLoad('instances', loadInstances, 0); }
