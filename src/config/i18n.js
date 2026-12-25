@@ -433,7 +433,29 @@
     msgDebugInitSuccess: { zh: '[调试模拟] 已跳过实例初始化重试请求，模拟成功', en: '[Dry run] Skipped instance init retry request; simulated success' },
     logDebugActionSuccess: { zh: '[调试模拟] {name}：{detail}', en: '[Dry run] {name}: {detail}' },
     notifyDebugTitle: { zh: '[调试模拟] AutoDL 模拟成功：{name}', en: '[Dry run] AutoDL simulated: {name}' },
-    notifyDebugBody: { zh: '调试模式已跳过计费操作（{uuid}）', en: 'Debug mode skipped billable actions ({uuid})' }
+    notifyDebugBody: { zh: '调试模式已跳过计费操作（{uuid}）', en: 'Debug mode skipped billable actions ({uuid})' },
+    verPillJumpTitle: { zh: '点击查看版本与更新', en: 'View version & updates' },
+    secVersion: { zh: '版本与更新', en: 'Version & updates' },
+    descVersion: { zh: '检测当前通道的新版本，或前往安装稳定版与测试版。', en: 'Check for updates on the current channel, or switch between stable and alpha builds.' },
+    channelStable: { zh: '稳定版', en: 'Stable' },
+    channelAlpha: { zh: '测试版', en: 'Alpha' },
+    lblBuildCommit: { zh: '构建', en: 'Build' },
+    btnCheckUpdate: { zh: '检测更新', en: 'Check updates' },
+    btnCheckingUpdate: { zh: '检测中…', en: 'Checking…' },
+    btnOpenUpdate: { zh: '前往更新', en: 'Update now' },
+    btnSwitchToAlpha: { zh: '切换测试版', en: 'Switch to alpha' },
+    btnSwitchToStable: { zh: '切换稳定版', en: 'Switch to stable' },
+    btnViewReleases: { zh: '查看 Release', en: 'Releases' },
+    btnChangelog: { zh: '更新记录', en: 'Changelog' },
+    btnHideChangelog: { zh: '收起记录', en: 'Hide log' },
+    changelogPendingTitle: { zh: '待更新内容', en: 'What’s new' },
+    changelogHistoryTitle: { zh: '当前通道更新记录', en: 'Channel history' },
+    changelogEmpty: { zh: '暂无更新记录。', en: 'No changelog entries yet.' },
+    updateUpToDateStable: { zh: '当前已是最新稳定版（v{version}）', en: 'You are on the latest stable release (v{version})' },
+    updateAvailableStable: { zh: '发现新稳定版 v{version}', en: 'New stable release available: v{version}' },
+    updateUpToDateAlpha: { zh: '当前已是最新测试版（{version}）', en: 'You are on the latest alpha build ({version})' },
+    updateAvailableAlpha: { zh: '发现新测试版 {version}（{sha}）', en: 'New alpha build available: {version} ({sha})' },
+    updateCheckFailed: { zh: '检测更新失败，请稍后重试或前往 Release 页面查看', en: 'Update check failed. Try again later or open Releases.' }
   };
   const detectBrowserLang = (nav = globalThis.navigator) => {
     const raw = String(nav?.languages?.[0] || nav?.language || '').trim().toLowerCase();

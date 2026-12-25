@@ -4,6 +4,12 @@
   const BUILD_SHA = '__BUILD_SHA__';
   const NAME = '__SCRIPT_NAME__';
   const REPO_URL = '__REPO_URL__';
+  const RELEASES_URL = `${REPO_URL}/releases`;
+  const STABLE_DOWNLOAD_URL = `${RELEASES_URL}/download/latest/autodl-helper.user.js`;
+  const ALPHA_DOWNLOAD_URL = `${RELEASES_URL}/download/alpha/autodl-helper.user.js`;
+  const VERSION_JSON_URL = CHANNEL === 'alpha'
+    ? `${RELEASES_URL}/download/alpha/version.json`
+    : `${RELEASES_URL}/download/latest/version.json`;
   const KEY = 'autodl-helper-v1';
   const GiB = 1024 ** 3;
   const MIN_INTERVAL_SECONDS = 5;

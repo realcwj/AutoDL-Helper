@@ -13,7 +13,7 @@ const { Api, ApiError, Engine, fresh, compareVersion, sortMachines, createPayloa
   autoTaskName, startTask, pauseTask,
   normalizeSettings, buildExportData, applyImportedConfig, resetConfigState,
   LOG_MAX_ENTRIES, sanitizeLogMeta, maskAccount, appendLog, buildLogExportData, diagnoseMachines, formatProfileData, imageCascadeLevels,
-  CHANNEL, SCRIPT_VERSION } = distMod.exports;
+  parseVersionManifest, CHANNEL, SCRIPT_VERSION } = distMod.exports;
 const copy = x => JSON.parse(JSON.stringify(x));
 const GB = 1024 ** 3;
 const config = () => ({ gpus: ['RTX 4090D', 'RTX 4090'], regions: [{ name: '北京', signs: ['bj'] }, { name: '西北', signs: ['west'] }],
@@ -892,4 +892,70 @@ test('官方基础镜像级联树逐级筛选并生成叶子镜像信息', () =>
 test('构建产物保留通道标识与版本元数据', () => {
   assert.ok(['stable', 'alpha'].includes(CHANNEL));
   assert.ok(String(SCRIPT_VERSION).length > 0);
+});
+
+test('version.json 清单检测区分正式/测试通道并返回待更新记录', () => {
+  const stableManifest = {
+    schemaVersion: 1,
+    channel: 'stable',
+    latest: {
+      version: '1.2.0',
+      date: '2026-12-26',
+      sha: 'def5678',
+      downloadUrl: 'https://github.com/realcwj/AutoDL-Helper/releases/download/latest/autodl-helper.user.js',
+      releaseUrl: 'https://github.com/realcwj/AutoDL-Helper/releases/tag/1.2.0',
+      changes: [{ sha: 'def5678', zh: '新增功能 B', en: 'Add feature B', url: 'https://github.com/realcwj/AutoDL-Helper/commit/def5678' }]
+    },
+    versions: [
+      { version: '1.2.0', date: '2026-12-26', sha: 'def5678', changes: [{ sha: 'def5678', zh: '新增功能 B', en: 'Add feature B' }] },
+      { version: '1.1.0', date: '2026-12-25', sha: 'aaa1111', changes: [{ sha: 'aaa1111', zh: '修复问题 A', en: 'Fix issue A' }] },
+      { version: '1.0.0', date: '2026-12-24', sha: 'f79fbb0', changes: [{ sha: 'f79fbb0', zh: '初始发布', en: 'Initial release' }] }
+    ]
+  };
+  const sUp = parseVersionManifest(stableManifest, { channel: 'stable', version: '1.2.0' });
+  assert.equal(sUp.status, 'up-to-date');
+  assert.equal(sUp.hasUpdate, false);
+  assert.equal(sUp.pendingVersions.length, 0);
+  assert.equal(sUp.versions.length, 3);
+
+  const sNew = parseVersionManifest(stableManifest, { channel: 'stable', version: '1.0.0' });
+  assert.equal(sNew.status, 'available');
+  assert.equal(sNew.hasUpdate, true);
+  assert.equal(sNew.remoteVersion, '1.2.0');
+  assert.deepEqual(sNew.pendingVersions.map(v => v.version), ['1.2.0', '1.1.0']);
+
+  const alphaManifest = {
+    schemaVersion: 1,
+    channel: 'alpha',
+    latest: {
+      version: '1.2.1-alpha.4',
+      date: '2026-12-26',
+      sha: 'abc1234',
+      downloadUrl: 'https://github.com/realcwj/AutoDL-Helper/releases/download/alpha/autodl-helper.user.js',
+      releaseUrl: 'https://github.com/realcwj/AutoDL-Helper/releases/tag/alpha',
+      changes: [{ sha: 'abc1234', zh: '优化界面', en: 'Polish UI' }]
+    },
+    versions: [
+      { version: '1.2.1-alpha.4', date: '2026-12-26', sha: 'abc1234', changes: [{ sha: 'abc1234', zh: '优化界面', en: 'Polish UI' }] },
+      { version: '1.2.1-alpha.3', date: '2026-12-25', sha: 'bbb2222', changes: [{ sha: 'bbb2222', zh: '重构', en: 'Refactor' }] }
+    ]
+  };
+  const aSame = parseVersionManifest(alphaManifest, { channel: 'alpha', version: '1.2.0', scriptVersion: '1.2.1-alpha.4', buildSha: 'abc1234' });
+  assert.equal(aSame.status, 'up-to-date');
+  assert.equal(aSame.hasUpdate, false);
+  assert.equal(aSame.remoteVersion, '1.2.1-alpha.4');
+
+  const aNew = parseVersionManifest(alphaManifest, { channel: 'alpha', version: '1.2.0', scriptVersion: '1.2.1-alpha.2', buildSha: '1112223' });
+  assert.equal(aNew.status, 'available');
+  assert.equal(aNew.hasUpdate, true);
+  assert.equal(aNew.remoteVersion, '1.2.1-alpha.4');
+  assert.deepEqual(aNew.pendingVersions.map(v => v.version), ['1.2.1-alpha.4', '1.2.1-alpha.3']);
+
+  const aLocalAhead = parseVersionManifest(alphaManifest, { channel: 'alpha', version: '1.2.0', scriptVersion: '1.2.1-alpha.6', buildSha: '9998887' });
+  assert.equal(aLocalAhead.status, 'up-to-date');
+  assert.equal(aLocalAhead.hasUpdate, false);
+  assert.equal(aLocalAhead.remoteVersion, '1.2.1-alpha.6');
+
+  assert.equal(parseVersionManifest(alphaManifest, { channel: 'stable', version: '1.2.0' }).status, 'error');
+  assert.equal(parseVersionManifest(null, { channel: 'stable', version: '1.0.0' }).status, 'error');
 });

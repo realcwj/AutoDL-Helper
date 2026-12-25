@@ -86,15 +86,22 @@ jobs:
           VERSION="${{ steps.meta.outputs.version }}"
           PREV_TAG="${{ steps.meta.outputs.prev_tag }}"
           ALPHA_VER="${{ steps.build.outputs.alpha_ver }}"
+          SHA="${{ steps.build.outputs.sha }}"
+
+          gh release download latest --repo "${REPO}" -p version.json -O dist/prev-latest-version.json --clobber || rm -f dist/prev-latest-version.json
+          gh release download alpha --repo "${REPO}" -p version.json -O dist/prev-alpha-version.json --clobber || rm -f dist/prev-alpha-version.json
 
           if [ -n "$PREV_TAG" ]; then
             node scripts/release-notes.mjs --channel=stable --tag="${VERSION}" --script-version="${VERSION}" --from="${PREV_TAG}" --to=HEAD --out=dist/version-notes.md
             node scripts/release-notes.mjs --channel=stable --tag="latest" --script-version="${VERSION}" --from="${PREV_TAG}" --to=HEAD --out=dist/latest-notes.md
+            node scripts/version-manifest.mjs --channel=stable --version="${VERSION}" --sha="${SHA}" --from="${PREV_TAG}" --to=HEAD --prev=dist/prev-latest-version.json --out=dist/latest-version.json
           else
             node scripts/release-notes.mjs --channel=stable --tag="${VERSION}" --script-version="${VERSION}" --from=NONE --to=HEAD --out=dist/version-notes.md
             node scripts/release-notes.mjs --channel=stable --tag="latest" --script-version="${VERSION}" --from=NONE --to=HEAD --out=dist/latest-notes.md
+            node scripts/version-manifest.mjs --channel=stable --version="${VERSION}" --sha="${SHA}" --from=NONE --to=HEAD --prev=dist/prev-latest-version.json --out=dist/latest-version.json
           fi
           node scripts/release-notes.mjs --channel=alpha --tag="alpha" --script-version="${ALPHA_VER}" --from=NONE --to=HEAD --out=dist/alpha-notes.md
+          node scripts/version-manifest.mjs --channel=alpha --version="${ALPHA_VER}" --sha="${SHA}" --from=NONE --to=HEAD --prev=dist/prev-alpha-version.json --out=dist/alpha-version.json
 
           cp dist/stable/autodl-helper.user.js dist/autodl-helper.user.js
 
@@ -113,7 +120,8 @@ jobs:
           git tag -fa alpha -m "Alpha build ${ALPHA_VER}"
           git push -f origin alpha
           cp dist/alpha/autodl-helper.user.js dist/autodl-helper.user.js
-          gh release create alpha dist/autodl-helper.user.js \
+          cp dist/alpha-version.json dist/version.json
+          gh release create alpha dist/autodl-helper.user.js dist/version.json \
             --repo "${REPO}" \
             --title "alpha" \
             --notes-file dist/alpha-notes.md \
@@ -126,7 +134,8 @@ jobs:
           git tag -fa latest -m "Latest release ${VERSION}"
           git push -f origin latest
           cp dist/stable/autodl-helper.user.js dist/autodl-helper.user.js
-          gh release create latest dist/autodl-helper.user.js \
+          cp dist/latest-version.json dist/version.json
+          gh release create latest dist/autodl-helper.user.js dist/version.json \
             --repo "${REPO}" \
             --title "latest (${VERSION})" \
             --notes-file dist/latest-notes.md \
@@ -136,12 +145,15 @@ jobs:
         if: steps.meta.outputs.is_stable != 'true'
         run: |
           ALPHA_VER="${{ steps.build.outputs.alpha_ver }}"
+          SHA="${{ steps.build.outputs.sha }}"
           git fetch --tags --force
           FROM_REF="latest"
           if ! git rev-parse --verify --quiet "${FROM_REF}" >/dev/null; then
             FROM_REF="${{ steps.meta.outputs.prev_tag }}"
           fi
+          gh release download alpha --repo "${REPO}" -p version.json -O dist/prev-alpha-version.json --clobber || rm -f dist/prev-alpha-version.json
           node scripts/release-notes.mjs --channel=alpha --tag="alpha" --script-version="${ALPHA_VER}" --from="${FROM_REF:-NONE}" --to=HEAD --out=dist/alpha-notes.md
+          node scripts/version-manifest.mjs --channel=alpha --version="${ALPHA_VER}" --sha="${SHA}" --from="${FROM_REF:-NONE}" --to=HEAD --prev=dist/prev-alpha-version.json --out=dist/version.json
 
           git tag -fa alpha -m "Alpha build ${ALPHA_VER}"
           git push -f origin alpha
@@ -154,9 +166,9 @@ jobs:
               --notes-file dist/alpha-notes.md \
               --prerelease \
               --latest=false
-            gh release upload alpha dist/autodl-helper.user.js --repo "${REPO}" --clobber
+            gh release upload alpha dist/autodl-helper.user.js dist/version.json --repo "${REPO}" --clobber
           else
-            gh release create alpha dist/autodl-helper.user.js \
+            gh release create alpha dist/autodl-helper.user.js dist/version.json \
               --repo "${REPO}" \
               --title "alpha" \
               --notes-file dist/alpha-notes.md \

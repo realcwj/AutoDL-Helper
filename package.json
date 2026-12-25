@@ -34,7 +34,13 @@
       "GM_getValue",
       "GM_setValue",
       "GM_addValueChangeListener",
-      "GM_notification"
+      "GM_notification",
+      "GM_xmlhttpRequest"
+    ],
+    "connect": [
+      "github.com",
+      "release-assets.githubusercontent.com",
+      "objects.githubusercontent.com"
     ]
   }
 }

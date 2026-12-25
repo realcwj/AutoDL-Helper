@@ -210,10 +210,24 @@
   views.existing = createSubViews.existing;
   views.new = createSubViews.new;
   setCreateMode('new', false);
+  let focusVersionSection = () => {};
   const headAppName = el('strong');
-  const versionPill = el('span', { class: 'ver-pill', title: BUILD_SHA ? `${SCRIPT_VERSION} · ${BUILD_SHA}` : SCRIPT_VERSION }, `v${VERSION}`);
-  const alphaPill = el('span', { class: 'ver-pill alpha', hidden: CHANNEL !== 'alpha', title: BUILD_SHA ? `${SCRIPT_VERSION} · ${BUILD_SHA}` : SCRIPT_VERSION }, 'alpha');
-  const headTitle = el('span', { class: 'title-group' }, headAppName, versionPill, alphaPill);
+  const isAlphaChannel = CHANNEL === 'alpha';
+  const displayVersionText = isAlphaChannel ? SCRIPT_VERSION : `v${VERSION}`;
+  const versionPill = el('button', {
+    type: 'button',
+    class: isAlphaChannel ? 'ver-pill alpha' : 'ver-pill',
+    onclick: () => {
+      show('settings');
+      focusVersionSection();
+    }
+  }, displayVersionText);
+  bindLang(() => {
+    const tip = tr('verPillJumpTitle');
+    versionPill.title = tip;
+    versionPill.setAttribute('aria-label', `${displayVersionText} · ${tip}`);
+  });
+  const headTitle = el('span', { class: 'title-group' }, headAppName, versionPill);
   bindLang(() => { headAppName.textContent = tr('appName'); });
   const subCaption = el('div', { class: 'sub-caption' });
   bindText(subCaption, 'subCaption');

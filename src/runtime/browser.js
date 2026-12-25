@@ -10,6 +10,34 @@
     } catch { return { token: null, account: '' }; }
   }
   const read = () => GM_getValue(KEY, fresh());
+  function fetchRemoteJson(url, timeoutMs = 12000) {
+    const sep = url.includes('?') ? '&' : '?';
+    const target = `${url}${sep}t=${Date.now()}`;
+    if (typeof GM_xmlhttpRequest === 'function') {
+      return new Promise((resolve, reject) => {
+        GM_xmlhttpRequest({
+          method: 'GET',
+          url: target,
+          timeout: timeoutMs,
+          headers: { Accept: 'application/json' },
+          onload: res => {
+            if (res.status < 200 || res.status >= 300) {
+              reject(new Error(`HTTP ${res.status}`));
+              return;
+            }
+            try { resolve(JSON.parse(res.responseText)); }
+            catch { reject(new Error('Invalid JSON')); }
+          },
+          onerror: () => reject(new Error('Network error')),
+          ontimeout: () => reject(new Error('Timeout'))
+        });
+      });
+    }
+    return fetch(target, { headers: { Accept: 'application/json' } }).then(res => {
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return res.json();
+    });
+  }
   setLang(resolveLang(read().settings?.language));
   let onState = () => {};
   async function update(fn) {

@@ -87,6 +87,7 @@ function buildHeader(pkg, meta) {
     ...us.match.map(m => `// @match        ${m}`),
     `// @run-at       ${us.runAt}`,
     ...us.grant.map(g => `// @grant        ${g}`),
+    ...(Array.isArray(us.connect) ? us.connect.map(c => `// @connect      ${c}`) : []),
     '// ==/UserScript=='
   ];
   return lines.join('\n');

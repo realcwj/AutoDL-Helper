@@ -71,3 +71,79 @@
     state.logs = [];
     return { kept: keptTasks.length };
   }
+  function compareAlphaVersion(remoteVer, currentVer) {
+    const parse = v => {
+      const m = String(v || '').trim().match(/^(\d+)\.(\d+)\.(\d+)-alpha\.(\d+)$/i);
+      return m ? { base: `${m[1]}.${m[2]}.${m[3]}`, seq: Number(m[4]) } : null;
+    };
+    const r = parse(remoteVer), c = parse(currentVer);
+    if (!r || !c) return null;
+    const baseCmp = compareVersion(r.base, c.base);
+    if (baseCmp !== 0) return baseCmp;
+    return Math.sign(r.seq - c.seq);
+  }
+  function parseVersionManifest(manifest, current = {}) {
+    const channel = current.channel === 'alpha' ? 'alpha' : 'stable';
+    const defaultUrl = channel === 'alpha' ? ALPHA_DOWNLOAD_URL : STABLE_DOWNLOAD_URL;
+    const defaultReleaseUrl = channel === 'alpha' ? `${RELEASES_URL}/tag/alpha` : `${RELEASES_URL}/tag/latest`;
+    if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)) {
+      return { status: 'error', channel, hasUpdate: false, remoteVersion: '', remoteSha: '', date: '', url: defaultUrl, releaseUrl: defaultReleaseUrl, pendingVersions: [], versions: [] };
+    }
+    if (manifest.channel && manifest.channel !== channel) {
+      return { status: 'error', channel, hasUpdate: false, remoteVersion: '', remoteSha: '', date: '', url: defaultUrl, releaseUrl: defaultReleaseUrl, pendingVersions: [], versions: [] };
+    }
+    const compareEntry = (remoteVer, localVer) => channel === 'alpha'
+      ? compareAlphaVersion(remoteVer, localVer)
+      : compareVersion(remoteVer, localVer);
+    const normalizeEntry = item => {
+      if (!item || typeof item !== 'object' || typeof item.version !== 'string' || !item.version.trim()) return null;
+      const rawChanges = Array.isArray(item.changes) ? item.changes : [];
+      const changes = rawChanges
+        .filter(c => c && typeof c === 'object' && (c.zh || c.en))
+        .map(c => ({
+          sha: String(c.sha || '').trim().slice(0, 7),
+          zh: String(c.zh || c.en || '').trim(),
+          en: String(c.en || c.zh || '').trim(),
+          url: String(c.url || '').trim()
+        }));
+      return {
+        version: item.version.trim(),
+        date: String(item.date || '').trim(),
+        sha: String(item.sha || '').trim().slice(0, 7).toLowerCase(),
+        downloadUrl: String(item.downloadUrl || defaultUrl).trim(),
+        releaseUrl: String(item.releaseUrl || defaultReleaseUrl).trim(),
+        changes
+      };
+    };
+    const versions = (Array.isArray(manifest.versions) ? manifest.versions : []).map(normalizeEntry).filter(Boolean);
+    const latest = normalizeEntry(manifest.latest) || versions[0] || null;
+    if (!latest) {
+      return { status: 'error', channel, hasUpdate: false, remoteVersion: '', remoteSha: '', date: '', url: defaultUrl, releaseUrl: defaultReleaseUrl, pendingVersions: [], versions: [] };
+    }
+    const curVer = String(channel === 'alpha' ? (current.scriptVersion || '') : (current.version || '')).trim();
+    const curSha = String(current.buildSha || '').trim().toLowerCase();
+    const sameSha = channel === 'alpha' && Boolean(curSha) && Boolean(latest.sha) && (latest.sha.startsWith(curSha) || curSha.startsWith(latest.sha));
+    const cmp = compareEntry(latest.version, curVer);
+    if (!sameSha && cmp === null) {
+      return { status: 'error', channel, hasUpdate: false, remoteVersion: '', remoteSha: '', date: '', url: defaultUrl, releaseUrl: defaultReleaseUrl, pendingVersions: [], versions };
+    }
+    const hasUpdate = sameSha ? false : cmp > 0;
+    const pendingVersions = hasUpdate
+      ? (versions.length ? versions.filter(v => {
+        const c = compareEntry(v.version, curVer);
+        return c !== null && c > 0;
+      }) : [latest])
+      : [];
+    return {
+      status: hasUpdate ? 'available' : 'up-to-date',
+      channel,
+      hasUpdate,
+      remoteVersion: !hasUpdate && curVer ? curVer : latest.version,
+      remoteSha: !hasUpdate && curSha ? curSha : latest.sha,
+      date: latest.date,
+      url: latest.downloadUrl || defaultUrl,
+      releaseUrl: latest.releaseUrl || defaultReleaseUrl,
+      pendingVersions: pendingVersions.length ? pendingVersions : (hasUpdate ? [latest] : []),
+      versions: versions.length ? versions : [latest]
+    };
+  }
