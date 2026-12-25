@@ -2,7 +2,7 @@
 
 [简体中文](README.md) | **English**
 
-![Version](https://img.shields.io/badge/version-1.2.0-2563eb)
+![Version](https://img.shields.io/badge/version-1.3.0-2563eb)
 
 **AutoDL Helper** is a Tampermonkey userscript for standard [AutoDL](https://www.autodl.com/) container instances, providing multi-instance GPU startup, filtered new-instance creation, instance cloning, refresh recovery, bilingual Chinese/English UI, and desktop/sound notifications. It renders a fixed-size floating panel using SVG SDF liquid-glass edge refraction and RGB chromatic dispersion (with automatic frosted-glass fallback on browsers without SVG `backdrop-filter`), inline Bootstrap Icons, and adaptive light/dark system themes.
 

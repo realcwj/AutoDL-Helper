@@ -1067,16 +1067,22 @@ test('性能排行聚合仅计算按量小时价、严格过滤可租空闲卡�
   assert.deepEqual(r4090.regions[0].tiers.map(t => t.memberHourlyYuan), [1.881, 1.976]);
   assert.equal(r4090.regions[0].tiers[0].idleGpus, 0);
   assert.equal(r4090.regions[0].tiers[1].idleGpus, 4);
-  const future = agg.items.at(-1);
+  const future = agg.items[0];
   assert.equal(future.name, 'RTX 6090 Future');
   assert.equal(future.unranked, true);
-  assert.equal(agg.items.find(it => it.name === 'H800').listed, false);
+  assert.equal(agg.items.find(it => it.name === 'RTX 4090').unranked, false);
+  assert.equal(agg.items.find(it => it.name === 'H800'), undefined);
   assert.ok(agg.availableTags.includes('通用型') && agg.availableTags.includes('极致性价比'));
+
+  // 未加载市场库存时保留完整天梯数据
+  const ladderOnly = aggregateMarketRanking({ manifest, hasMarket: false });
+  assert.equal(ladderOnly.items.length, 32);
+  assert.equal(ladderOnly.items[0].name, 'H800');
 
   assert.equal(filterRankingEntries(agg.items, { onlyInStock: true }).length, 2);
   assert.equal(filterRankingEntries(agg.items, { category: 'vram48' }).every(r => r.item.vramGb >= 48), true);
   assert.equal(filterRankingEntries(agg.items, { region: '北京B区', priceMode: 'member' })[0].minHourlyYuan, 2.175);
-  assert.equal(filterRankingEntries(agg.items, { tag: '极致性价比' }).map(r => r.item.name).join(','), 'RTX 4090,RTX 6090 Future');
+  assert.equal(filterRankingEntries(agg.items, { tag: '极致性价比' }).map(r => r.item.name).join(','), 'RTX 6090 Future,RTX 4090');
 });
 
 test('Api.marketMachines 按 page_size 500 并发翻页并保持页序', async () => {

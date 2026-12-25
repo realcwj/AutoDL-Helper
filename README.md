@@ -2,7 +2,7 @@
 
 **简体中文** | [English](README.en.md)
 
-![Version](https://img.shields.io/badge/version-1.2.0-2563eb)
+![Version](https://img.shields.io/badge/version-1.3.0-2563eb)
 
 **AutoDL 助手**是面向 [AutoDL](https://www.autodl.com/) 普通容器实例的 Tampermonkey 脚本，提供多实例抢开机、按条件抢新实例、实例克隆、刷新恢复、中英文界面以及桌面/声音通知。界面采用固定展开尺寸、自适应系统浅色/深色模式的液态玻璃（SVG SDF 边缘折射与 RGB 色散）悬浮面板，内联 Bootstrap Icons 图标并在不支持 SVG `backdrop-filter` 的浏览器中自动回退为毛玻璃效果。
 

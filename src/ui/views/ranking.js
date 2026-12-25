@@ -41,16 +41,24 @@
     if (Math.abs(a - b) < 0.001) return rankFmtYuan(a);
     return `${rankFmtYuan(a)}–${rankFmtYuan(b)}`;
   };
-  const rankTierClass = tier => {
-    const t = String(tier || '').toUpperCase();
-    if (t === 'S+') return 'tier-sp';
-    if (t === 'S') return 'tier-s';
-    if (t === 'A+') return 'tier-ap';
-    if (t === 'A') return 'tier-a';
-    if (t === 'B') return 'tier-b';
-    if (t === 'C') return 'tier-c';
-    if (t === 'CPU') return 'tier-cpu';
-    return 'tier-u';
+  const RANK_TIER_PALETTE = ['tier-c0', 'tier-c1', 'tier-c2', 'tier-c3', 'tier-c4', 'tier-c5', 'tier-c6'];
+  let rankTierColorMap = new Map();
+  function buildTierColorMap(items) {
+    const map = new Map();
+    let idx = 0;
+    for (const it of Array.isArray(items) ? items : []) {
+      if (!it || it.unranked) continue;
+      const tier = String(it.tier || '').trim();
+      if (!tier || map.has(tier)) continue;
+      map.set(tier, RANK_TIER_PALETTE[Math.min(idx, RANK_TIER_PALETTE.length - 1)]);
+      idx += 1;
+    }
+    return map;
+  }
+  const rankTierClass = (tier, unranked = false) => {
+    if (unranked) return 'tier-u';
+    const key = String(tier || '').trim();
+    return rankTierColorMap.get(key) || 'tier-u';
   };
   function rebuildRankingAggregate() {
     rankState.aggregated = aggregateMarketRanking({
@@ -58,8 +66,10 @@
       regions: rankState.regions,
       gpuSummaries: rankState.gpuSummaries,
       machines: rankState.machines,
-      machineTags: rankState.machineTags
+      machineTags: rankState.machineTags,
+      hasMarket: rankState.marketLoaded
     });
+    rankTierColorMap = buildTierColorMap(rankState.aggregated.items);
   }
   async function loadRankingManifest() {
     const gen = ++rankManifestGen;
@@ -438,7 +448,7 @@
     },
       el('div', { class: 'rank-pos' },
         el('span', { class: 'rank-num' }, item.unranked ? '—' : `#${item.rank}`),
-        el('span', { class: `rank-tier ${rankTierClass(item.tier)}` }, item.tier || '?')),
+        el('span', { class: `rank-tier ${rankTierClass(item.tier, item.unranked)}` }, item.tier || '?')),
       el('div', { class: 'rank-main' }, titleRow, subRow),
       el('div', { class: 'rank-stats' }, priceNode, el('span', { class: stockCls }, stockText)),
       el('span', { class: 'rank-chevron', 'aria-hidden': 'true' }, biIcon('chevronDown', 13)));

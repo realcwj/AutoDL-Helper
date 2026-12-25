@@ -487,7 +487,7 @@
     rankKpiVramUnit: { zh: 'GB/¥·h', en: 'GB/¥·hr' },
     rankLadderDate: { zh: '天梯数据 {date}', en: 'Ladder {date}' },
     rankMarketUpdated: { zh: '市场更新于 {time}', en: 'Market {time}' },
-    rankMarketIdleHint: { zh: '按量小时价（不含包日/周/月）', en: 'Hourly pay-as-you-go only' },
+    rankMarketIdleHint: { zh: '按量小时价', en: 'Hourly pay-as-you-go' },
     rankJsonError: { zh: '未能从 GitHub 读取性能天梯 JSON（{error}），可点击刷新重试。', en: 'Failed to load ranking JSON from GitHub ({error}). Click Refresh to retry.' },
     rankMarketError: { zh: '未能读取实时市场库存（{error}），当前仅展示天梯数据。', en: 'Failed to load live market stock ({error}). Showing ladder data only.' },
     rankLoggedOutHint: { zh: '未登录 AutoDL 账号；当前仅展示性能天梯，登录后可查看实时库存、配置与小时计费报价。', en: 'Not signed in. Showing ladder data only; sign in for live stock, host specs, and hourly pricing.' },

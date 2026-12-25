@@ -90,7 +90,8 @@
     if (machine.heart_status != null && Number(machine.heart_status) !== 0) return 0;
     return idle;
   }
-  function aggregateMarketRanking({ manifest = null, regions = [], gpuSummaries = [], machines = [], machineTags = [] } = {}) {
+  function aggregateMarketRanking({ manifest = null, regions = [], gpuSummaries = [], machines = [], machineTags = [], hasMarket = null } = {}) {
+    const marketAvailable = hasMarket === null ? (Array.isArray(machines) && machines.length > 0) : Boolean(hasMarket);
     const regionNameBySign = new Map();
     const regionOrder = [];
     const seenRegionNames = new Set();
@@ -320,6 +321,7 @@
       const liveTags = [...b.tags].sort();
       for (const t of liveTags) regionTagSet.add(t);
       const listed = b.hosts > 0;
+      if (marketAvailable && !listed) continue;
       items.push({
         ...b.meta,
         vramGb,
@@ -344,7 +346,7 @@
       });
     }
     items.sort((a, b) => {
-      if (a.unranked !== b.unranked) return a.unranked ? 1 : -1;
+      if (a.unranked !== b.unranked) return a.unranked ? -1 : 1;
       if (!a.unranked) return a.rank - b.rank || a.name.localeCompare(b.name);
       return b.idleGpus - a.idleGpus || b.totalGpus - a.totalGpus || a.name.localeCompare(b.name);
     });
