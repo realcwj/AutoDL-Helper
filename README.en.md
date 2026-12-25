@@ -2,7 +2,7 @@
 
 [简体中文](README.md) | **English**
 
-![Version](https://img.shields.io/badge/version-1.1.0-2563eb)
+![Version](https://img.shields.io/badge/version-1.2.0-2563eb)
 
 **AutoDL Helper** is a Tampermonkey userscript for standard [AutoDL](https://www.autodl.com/) container instances, providing multi-instance GPU startup, filtered new-instance creation, instance cloning, refresh recovery, bilingual Chinese/English UI, and desktop/sound notifications. It renders a fixed-size floating panel using SVG SDF liquid-glass edge refraction and RGB chromatic dispersion (with automatic frosted-glass fallback on browsers without SVG `backdrop-filter`), inline Bootstrap Icons, and adaptive light/dark system themes.
 
@@ -33,10 +33,11 @@ The panel includes six tabs (**Profile / My tasks / Create task / MCP / Settings
 ## Notifications, language, debug mode, and runtime
 
 - **Language:** Automatically selects Chinese or English based on the browser language by default. You can also switch it immediately via the segmented slider under **Settings → Language** (**Browser default** / **简体中文** / **English**), saved automatically.
+- **Appearance:** Follows the browser light/dark preference by default. You can also switch immediately via the segmented slider under **Settings → Appearance** (**Browser default** / **Light** / **Dark**), auto-saved and synced across tabs.
 - **Notifications:** Under **Settings → Notifications**, toggle **Sound alert** and **Desktop notifications** (enabled by default). Click **Test notification** to verify notifications and unlock browser audio. While open, notifications appear as a floating pill and glide into the **Logs** tab; while collapsed, they appear as chat bubbles above the floating button. Every notification is recorded in **Logs**.
 - **Debug mode:** Enable **Settings → Debug mode** to skip power, create, clone, and retry requests and report `[Dry run]` simulated successes. Pair with **Simulate stock** to bypass stock and quote waiting during testing.
 - **Configuration:** Settings auto-save on every change. Export or import settings and all tasks (including Ready, Paused, and Completed states; credentials are never included) as JSON, or reset all configuration to defaults under **Settings → Configuration** (cloud instances and sign-in remain unaffected).
-- **Version & updates:** Click the version pill in the panel header to jump to **Settings → Version & updates**. Check for updates directly against the current channel's Release `version.json` manifest with always-expanded commit changelogs, switch between stable and alpha builds, or open GitHub Releases (`GM_xmlhttpRequest` and `@connect` are used solely for read-only fetches of `version.json`).
+- **Version & updates:** Automatically checks the current channel's Release `version.json` manifest in the background on load. When a new version is found, collapsed state displays a clickable bubble above the floating button and expanded state shows a red dot on the header version pill; clicking either jumps directly to **Settings → Version & updates** to view pending changes or switch between stable and alpha builds (`GM_xmlhttpRequest` and `@connect` are used solely for read-only fetches of `version.json`).
 - Keep the browser running and the computer awake; active tasks resume automatically after refreshing the page.
 
 Running a task authorizes automatic instance operations under normal AutoDL billing rules. Instances continue to incur charges after a task succeeds, and cancelling a task does not shut down or release an instance that has already been created.
@@ -52,7 +53,7 @@ npm run check        # Build and run syntax check
 npm test             # Build and run tests/core.test.cjs
 ```
 
-On every push to `main`, GitHub Actions (`.github/workflows/release.yml`) builds and publishes releases: when `package.json`'s `version` increases, it publishes the versioned release, `alpha` (with `version.json`), and `latest` (with `version.json`) so GitHub Releases displays `latest` → `alpha` → newest version; otherwise it updates `alpha` and `alpha/version.json` in place. `latest/version.json` tracks stable releases only, while `alpha/version.json` tracks alpha builds only.
+On every push to `main`, GitHub Actions (`.github/workflows/release.yml`) builds and publishes releases: when `package.json`'s `version` increases, it publishes the versioned release, `alpha` (reset to `<nextPatch>-alpha.1` baseline with `version.json`), and `latest` (with `version.json`) so GitHub Releases displays `latest` → `alpha` → newest version; otherwise it updates `alpha` and `alpha/version.json` in place with one alpha entry per commit. `latest/version.json` tracks stable releases only, while `alpha/version.json` tracks alpha builds only.
 
 ## Feedback
 

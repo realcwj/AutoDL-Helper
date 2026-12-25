@@ -919,6 +919,7 @@ test('version.json 清单检测区分正式/测试通道并返回待更新记录
   assert.equal(sUp.status, 'up-to-date');
   assert.equal(sUp.hasUpdate, false);
   assert.equal(sUp.pendingVersions.length, 0);
+  assert.deepEqual(sUp.currentVersions.map(v => v.version), ['1.2.0']);
   assert.equal(sUp.versions.length, 3);
 
   const sNew = parseVersionManifest(stableManifest, { channel: 'stable', version: '1.0.0' });
@@ -941,13 +942,16 @@ test('version.json 清单检测区分正式/测试通道并返回待更新记录
     },
     versions: [
       { version: '1.2.1-alpha.4', date: '2026-12-26', sha: 'abc1234', changes: [{ sha: 'abc1234', message: 'Polish UI' }] },
-      { version: '1.2.1-alpha.3', date: '2026-12-25', sha: 'bbb2222', changes: [{ sha: 'bbb2222', message: 'Refactor' }] }
+      { version: '1.2.1-alpha.3', date: '2026-12-25', sha: 'bbb2222', changes: [{ sha: 'bbb2222', message: 'Refactor' }] },
+      { version: '1.2.1-alpha.2', date: '2026-12-25', sha: 'ccc3333', baseline: true, changes: [{ sha: 'ccc3333', message: 'No unreleased changes' }] },
+      { version: '1.1.1-alpha.9', date: '2026-12-24', sha: 'ddd4444', changes: [{ sha: 'ddd4444', message: 'Old cycle' }] }
     ]
   };
   const aSame = parseVersionManifest(alphaManifest, { channel: 'alpha', version: '1.2.0', scriptVersion: '1.2.1-alpha.4', buildSha: 'abc1234' });
   assert.equal(aSame.status, 'up-to-date');
   assert.equal(aSame.hasUpdate, false);
   assert.equal(aSame.remoteVersion, '1.2.1-alpha.4');
+  assert.deepEqual(aSame.currentVersions.map(v => v.version), ['1.2.1-alpha.4', '1.2.1-alpha.3']);
 
   const aNew = parseVersionManifest(alphaManifest, { channel: 'alpha', version: '1.2.0', scriptVersion: '1.2.1-alpha.2', buildSha: '1112223' });
   assert.equal(aNew.status, 'available');

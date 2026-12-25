@@ -93,15 +93,26 @@ function buildHeader(pkg, meta) {
   return lines.join('\n');
 }
 
-async function readNextRemoteAlphaSeq(repo) {
+async function readNextRemoteAlphaSeq(repo, expectedBase) {
   const url = `https://github.com/${repo}/releases/download/alpha/version.json?t=${Date.now()}`;
   try {
     const res = await fetch(url, { signal: AbortSignal.timeout(4000) });
     if (!res.ok) return '';
     const data = await res.json();
     const ver = String(data?.latest?.version || '').trim();
-    const m = ver.match(/^\d+\.\d+\.\d+-alpha\.(\d+)$/i);
-    return m ? String(Number(m[1]) + 1) : '';
+    const remoteSha = String(data?.latest?.sha || '').trim();
+    const m = ver.match(/^(\d+\.\d+\.\d+)-alpha\.(\d+)$/i);
+    if (!m) return '';
+    if (m[1] !== expectedBase) return '1';
+    const remoteSeq = Number(m[2]);
+    let ahead = 0;
+    if (remoteSha) {
+      try {
+        const countStr = execFileSync('git', ['rev-list', '--no-merges', '--count', `${remoteSha}..HEAD`], { cwd: ROOT, encoding: 'utf8' }).trim();
+        ahead = Number(countStr) || 0;
+      } catch {}
+    }
+    return String(remoteSeq + (ahead > 0 ? ahead : 1));
   } catch {
     return '';
   }
@@ -112,12 +123,13 @@ async function main() {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
   const git = readGitInfo();
   const appVersion = String(pkg.version).trim();
+  const expectedAlphaBase = nextPatch(appVersion);
   const remoteAlphaSeq = opts.channel === 'alpha' && !opts.alphaSeq && !process.env.GITHUB_RUN_NUMBER
-    ? await readNextRemoteAlphaSeq(pkg.userscript.repo)
+    ? await readNextRemoteAlphaSeq(pkg.userscript.repo, expectedAlphaBase)
     : '';
   const alphaSeq = String(opts.alphaSeq || process.env.GITHUB_RUN_NUMBER || remoteAlphaSeq || git.count).trim();
   const buildSha = String(opts.sha || git.sha).trim();
-  const scriptVersion = opts.channel === 'alpha' ? `${nextPatch(appVersion)}-alpha.${alphaSeq}` : appVersion;
+  const scriptVersion = opts.channel === 'alpha' ? `${expectedAlphaBase}-alpha.${alphaSeq}` : appVersion;
   const repoUrl = `https://github.com/${pkg.userscript.repo}`;
 
   const replacements = {

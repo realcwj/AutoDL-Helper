@@ -111,6 +111,7 @@
         version: item.version.trim(),
         date: String(item.date || '').trim(),
         sha: String(item.sha || '').trim().slice(0, 7).toLowerCase(),
+        baseline: Boolean(item.baseline),
         downloadUrl: String(item.downloadUrl || defaultUrl).trim(),
         releaseUrl: String(item.releaseUrl || defaultReleaseUrl).trim(),
         changes
@@ -119,22 +120,36 @@
     const versions = (Array.isArray(manifest.versions) ? manifest.versions : []).map(normalizeEntry).filter(Boolean);
     const latest = normalizeEntry(manifest.latest) || versions[0] || null;
     if (!latest) {
-      return { status: 'error', channel, hasUpdate: false, remoteVersion: '', remoteSha: '', date: '', url: defaultUrl, releaseUrl: defaultReleaseUrl, pendingVersions: [], versions: [] };
+      return { status: 'error', channel, hasUpdate: false, remoteVersion: '', remoteSha: '', date: '', url: defaultUrl, releaseUrl: defaultReleaseUrl, pendingVersions: [], currentVersions: [], versions: [] };
     }
     const curVer = String(channel === 'alpha' ? (current.scriptVersion || '') : (current.version || '')).trim();
     const curSha = String(current.buildSha || '').trim().toLowerCase();
     const sameSha = channel === 'alpha' && Boolean(curSha) && Boolean(latest.sha) && (latest.sha.startsWith(curSha) || curSha.startsWith(latest.sha));
     const cmp = compareEntry(latest.version, curVer);
     if (!sameSha && cmp === null) {
-      return { status: 'error', channel, hasUpdate: false, remoteVersion: '', remoteSha: '', date: '', url: defaultUrl, releaseUrl: defaultReleaseUrl, pendingVersions: [], versions };
+      return { status: 'error', channel, hasUpdate: false, remoteVersion: '', remoteSha: '', date: '', url: defaultUrl, releaseUrl: defaultReleaseUrl, pendingVersions: [], currentVersions: [], versions };
     }
     const hasUpdate = sameSha ? false : cmp > 0;
+    const allVersions = versions.length ? versions : [latest];
     const pendingVersions = hasUpdate
-      ? (versions.length ? versions.filter(v => {
+      ? allVersions.filter(v => {
+        if (channel === 'alpha' && v.baseline) return false;
         const c = compareEntry(v.version, curVer);
         return c !== null && c > 0;
-      }) : [latest])
+      })
       : [];
+    const alphaBase = v => {
+      const m = String(v || '').trim().match(/^(\d+\.\d+\.\d+)-alpha\.\d+$/i);
+      return m ? m[1] : '';
+    };
+    let currentVersions;
+    if (channel === 'alpha') {
+      const activeBase = alphaBase(latest.version) || alphaBase(curVer);
+      const nonBaseline = allVersions.filter(v => !v.baseline && (!activeBase || alphaBase(v.version) === activeBase));
+      currentVersions = nonBaseline.length ? nonBaseline : [latest];
+    } else {
+      currentVersions = [latest];
+    }
     return {
       status: hasUpdate ? 'available' : 'up-to-date',
       channel,
@@ -145,6 +160,7 @@
       url: latest.downloadUrl || defaultUrl,
       releaseUrl: latest.releaseUrl || defaultReleaseUrl,
       pendingVersions: pendingVersions.length ? pendingVersions : (hasUpdate ? [latest] : []),
-      versions: versions.length ? versions : [latest]
+      currentVersions,
+      versions: allVersions
     };
   }

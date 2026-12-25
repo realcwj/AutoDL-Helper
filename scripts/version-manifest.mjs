@@ -7,15 +7,17 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 function parseArgs(argv) {
-  const opts = { channel: 'stable', version: '', sha: '', from: '', to: 'HEAD', prev: '', out: '', max: 100 };
+  const opts = { channel: 'stable', version: '', base: '', sha: '', from: '', to: 'HEAD', prev: '', out: '', metaOut: '', max: 100 };
   for (const arg of argv) {
     if (arg.startsWith('--channel=')) opts.channel = arg.slice('--channel='.length);
     else if (arg.startsWith('--version=')) opts.version = arg.slice('--version='.length);
+    else if (arg.startsWith('--base=')) opts.base = arg.slice('--base='.length);
     else if (arg.startsWith('--sha=')) opts.sha = arg.slice('--sha='.length);
     else if (arg.startsWith('--from=')) opts.from = arg.slice('--from='.length);
     else if (arg.startsWith('--to=')) opts.to = arg.slice('--to='.length);
     else if (arg.startsWith('--prev=')) opts.prev = arg.slice('--prev='.length);
     else if (arg.startsWith('--out=')) opts.out = arg.slice('--out='.length);
+    else if (arg.startsWith('--meta-out=')) opts.metaOut = arg.slice('--meta-out='.length);
     else if (arg.startsWith('--max=')) opts.max = Math.max(1, Number(arg.slice('--max='.length)) || 100);
     else throw new Error(`Unknown argument: ${arg}`);
   }
@@ -66,98 +68,190 @@ function refExists(ref) {
   }
 }
 
-function collectChanges(fromRef, toRef, repoUrl, channel, version, sha) {
-  if (fromRef !== 'NONE') {
-    const range = fromRef && refExists(fromRef) ? `${fromRef}..${toRef}` : toRef;
-    let raw = '';
-    try {
-      raw = git(['log', range, '--no-merges', '--pretty=format:%h%x1f%s']);
-    } catch {}
-    if (raw) {
-      return raw.split('\n').filter(Boolean).map(line => {
-        const [cSha, ...rest] = line.split('\x1f');
-        const message = rest.join(' ').trim();
-        return { sha: cSha, message, url: `${repoUrl}/commit/${cSha}` };
-      });
-    }
+function isAncestor(ancestor, descendant) {
+  if (!refExists(ancestor) || !refExists(descendant)) return false;
+  try {
+    execFileSync('git', ['merge-base', '--is-ancestor', ancestor, descendant], { cwd: ROOT, stdio: 'ignore' });
+    return true;
+  } catch {
+    return false;
   }
-  if (channel === 'alpha') {
-    return [{
-      sha,
-      message: 'No unreleased changes ahead of latest; this build matches the latest stable release.',
-      url: sha ? `${repoUrl}/commit/${sha}` : `${repoUrl}/releases/tag/alpha`
-    }];
-  }
-  return [{
-    sha,
-    message: `Initial stable release ${version}.`,
-    url: sha ? `${repoUrl}/commit/${sha}` : `${repoUrl}/releases/tag/${version}`
-  }];
+}
+
+function parseAlphaVersion(v) {
+  const m = String(v || '').trim().match(/^(\d+\.\d+\.\d+)-alpha\.(\d+)$/i);
+  return m ? { base: m[1], seq: Number(m[2]) } : null;
+}
+
+function nextPatch(version) {
+  const m = String(version).trim().match(/^(\d+)\.(\d+)\.(\d+)/);
+  if (!m) throw new Error(`Invalid SemVer version: ${version}`);
+  return `${m[1]}.${m[2]}.${Number(m[3]) + 1}`;
+}
+
+function collectCommits(fromRef, toRef, repoUrl, reverse = false) {
+  if (fromRef === 'NONE') return [];
+  const range = fromRef && refExists(fromRef) ? `${fromRef}..${toRef}` : toRef;
+  const args = ['log', range, '--no-merges', '--pretty=format:%h%x1f%cs%x1f%s'];
+  if (reverse) args.push('--reverse');
+  let raw = '';
+  try { raw = git(args); } catch { return []; }
+  if (!raw) return [];
+  return raw.split('\n').filter(Boolean).map(line => {
+    const [sha, date, ...rest] = line.split('\x1f');
+    const message = rest.join(' ').trim();
+    return { sha, date: date || beijingDate(), message, url: `${repoUrl}/commit/${sha}` };
+  });
 }
 
 function isEntryForChannel(entry, channel) {
   if (!entry || typeof entry !== 'object' || typeof entry.version !== 'string') return false;
   const v = entry.version.trim();
-  if (channel === 'alpha') return /^\d+\.\d+\.\d+-alpha\.\d+$/i.test(v);
-  return /^\d+\.\d+\.\d+$/.test(v);
+  return channel === 'alpha' ? Boolean(parseAlphaVersion(v)) : /^\d+\.\d+\.\d+$/.test(v);
 }
 
-function loadPreviousVersions(prevPath, channel) {
-  if (!prevPath) return [];
+function loadPreviousManifest(prevPath, channel) {
+  if (!prevPath) return { latest: null, versions: [] };
   const abs = path.resolve(ROOT, prevPath);
-  if (!fs.existsSync(abs)) return [];
+  if (!fs.existsSync(abs)) return { latest: null, versions: [] };
   try {
     const parsed = JSON.parse(fs.readFileSync(abs, 'utf8'));
-    if (parsed && parsed.channel && parsed.channel !== channel) return [];
-    const list = Array.isArray(parsed?.versions) ? parsed.versions : [];
-    return list.filter(e => isEntryForChannel(e, channel));
+    if (parsed && parsed.channel && parsed.channel !== channel) return { latest: null, versions: [] };
+    const versions = (Array.isArray(parsed?.versions) ? parsed.versions : []).filter(e => isEntryForChannel(e, channel));
+    const latest = isEntryForChannel(parsed?.latest, channel) ? parsed.latest : (versions[0] || null);
+    return { latest, versions };
   } catch {
-    return [];
+    return { latest: null, versions: [] };
   }
+}
+
+function buildStableManifest(opts, pkg, repoUrl) {
+  const version = String(opts.version || pkg.version).trim();
+  const sha = String(opts.sha || (() => { try { return git(['rev-parse', '--short', opts.to]); } catch { return ''; } })()).trim();
+  const date = beijingDate();
+  const commits = collectCommits(opts.from, opts.to, repoUrl, false);
+  const changes = commits.length
+    ? commits.map(({ sha: cSha, message, url }) => ({ sha: cSha, message, url }))
+    : [{
+      sha,
+      message: `Initial stable release ${version}.`,
+      url: sha ? `${repoUrl}/commit/${sha}` : `${repoUrl}/releases/tag/${version}`
+    }];
+
+  const channelDownloadUrl = `${repoUrl}/releases/download/latest/autodl-helper.user.js`;
+  const entryDownloadUrl = `${repoUrl}/releases/download/${version}/autodl-helper.user.js`;
+  const releaseUrl = `${repoUrl}/releases/tag/${version}`;
+  const historyEntry = { version, date, sha, downloadUrl: entryDownloadUrl, releaseUrl, changes };
+  const latestEntry = { ...historyEntry, downloadUrl: channelDownloadUrl };
+
+  const prev = loadPreviousManifest(opts.prev, 'stable');
+  const versions = [historyEntry, ...prev.versions.filter(item => item.version !== version)].slice(0, opts.max);
+  return {
+    manifest: { schemaVersion: 1, channel: 'stable', updatedAt: beijingIso(), latest: latestEntry, versions },
+    meta: { version, sha, entries: versions.length }
+  };
+}
+
+function buildAlphaManifest(opts, pkg, repoUrl) {
+  const base = String(opts.base || nextPatch(pkg.version)).trim();
+  const headSha = String(opts.sha || (() => { try { return git(['rev-parse', '--short', opts.to]); } catch { return ''; } })()).trim();
+  const downloadUrl = `${repoUrl}/releases/download/alpha/autodl-helper.user.js`;
+  const releaseUrl = `${repoUrl}/releases/tag/alpha`;
+  const prev = loadPreviousManifest(opts.prev, 'alpha');
+  const prevSameBase = prev.versions.filter(item => parseAlphaVersion(item.version)?.base === base);
+  const prevLatestParsed = prev.latest ? parseAlphaVersion(prev.latest.version) : null;
+  const reusePrevBase = Boolean(prevLatestParsed && prevLatestParsed.base === base);
+
+  let fromRef = opts.from;
+  let seq = reusePrevBase ? prevLatestParsed.seq : 0;
+  if (reusePrevBase && prev.latest?.sha && isAncestor(prev.latest.sha, opts.to)) {
+    fromRef = prev.latest.sha;
+  }
+
+  const newCommits = opts.from === 'NONE' ? [] : collectCommits(fromRef, opts.to, repoUrl, true);
+  const newEntries = newCommits.map(commit => {
+    seq += 1;
+    return {
+      version: `${base}-alpha.${seq}`,
+      date: commit.date || beijingDate(),
+      sha: commit.sha,
+      downloadUrl,
+      releaseUrl,
+      changes: [{ sha: commit.sha, message: commit.message, url: commit.url }]
+    };
+  }).reverse();
+
+  let versions;
+  if (opts.from === 'NONE') {
+    const baselineVer = opts.version || `${base}-alpha.${Math.max(1, seq + 1)}`;
+    const parsedBaseline = parseAlphaVersion(baselineVer);
+    seq = parsedBaseline ? parsedBaseline.seq : Math.max(1, seq + 1);
+    const baselineEntry = {
+      version: baselineVer,
+      date: beijingDate(),
+      sha: headSha,
+      baseline: true,
+      downloadUrl,
+      releaseUrl,
+      changes: [{
+        sha: headSha,
+        message: 'No unreleased changes ahead of latest; this build matches the latest stable release.',
+        url: headSha ? `${repoUrl}/commit/${headSha}` : releaseUrl
+      }]
+    };
+    versions = [baselineEntry];
+  } else if (newEntries.length) {
+    const seen = new Set(newEntries.map(e => e.version));
+    const kept = prevSameBase.filter(item => !item.baseline && !seen.has(item.version));
+    versions = [...newEntries, ...kept].slice(0, opts.max);
+  } else if (reusePrevBase && prevSameBase.length) {
+    versions = prevSameBase.slice(0, opts.max);
+  } else {
+    seq = Math.max(1, seq + 1);
+    versions = [{
+      version: `${base}-alpha.${seq}`,
+      date: beijingDate(),
+      sha: headSha,
+      baseline: true,
+      downloadUrl,
+      releaseUrl,
+      changes: [{
+        sha: headSha,
+        message: 'No unreleased changes ahead of latest; this build matches the latest stable release.',
+        url: headSha ? `${repoUrl}/commit/${headSha}` : releaseUrl
+      }]
+    }];
+  }
+
+  const latest = versions[0];
+  const latestParsed = parseAlphaVersion(latest.version);
+  return {
+    manifest: { schemaVersion: 1, channel: 'alpha', updatedAt: beijingIso(), latest, versions },
+    meta: { version: latest.version, base, seq: String(latestParsed ? latestParsed.seq : seq), sha: latest.sha, entries: versions.length, added: newEntries.length }
+  };
 }
 
 function main() {
   const opts = parseArgs(process.argv.slice(2));
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
   const repoUrl = `https://github.com/${pkg.userscript.repo}`;
-  const version = String(opts.version || pkg.version).trim();
-  const sha = String(opts.sha || (() => { try { return git(['rev-parse', '--short', opts.to]); } catch { return ''; } })()).trim();
-  const date = beijingDate();
-  const updatedAt = beijingIso();
-  const changes = collectChanges(opts.from, opts.to, repoUrl, opts.channel, version, sha);
-
-  const channelDownloadUrl = opts.channel === 'alpha'
-    ? `${repoUrl}/releases/download/alpha/autodl-helper.user.js`
-    : `${repoUrl}/releases/download/latest/autodl-helper.user.js`;
-  const entryDownloadUrl = opts.channel === 'alpha'
-    ? channelDownloadUrl
-    : `${repoUrl}/releases/download/${version}/autodl-helper.user.js`;
-  const releaseUrl = opts.channel === 'alpha'
-    ? `${repoUrl}/releases/tag/alpha`
-    : `${repoUrl}/releases/tag/${version}`;
-
-  const historyEntry = { version, date, sha, downloadUrl: entryDownloadUrl, releaseUrl, changes };
-  const latestEntry = { ...historyEntry, downloadUrl: channelDownloadUrl };
-
-  const prevVersions = loadPreviousVersions(opts.prev, opts.channel);
-  const versions = [historyEntry, ...prevVersions.filter(item => item.version !== version)].slice(0, opts.max);
-
-  const manifest = {
-    schemaVersion: 1,
-    channel: opts.channel,
-    updatedAt,
-    latest: latestEntry,
-    versions
-  };
+  const { manifest, meta } = opts.channel === 'alpha'
+    ? buildAlphaManifest(opts, pkg, repoUrl)
+    : buildStableManifest(opts, pkg, repoUrl);
 
   const json = `${JSON.stringify(manifest, null, 2)}\n`;
   if (opts.out) {
     const outPath = path.resolve(ROOT, opts.out);
     fs.mkdirSync(path.dirname(outPath), { recursive: true });
     fs.writeFileSync(outPath, json, 'utf8');
-    console.log(`Generated ${path.relative(ROOT, outPath)} (channel=${opts.channel}, version=${version}, entries=${versions.length})`);
+    console.log(`Generated ${path.relative(ROOT, outPath)} (channel=${opts.channel}, version=${meta.version}, entries=${meta.entries})`);
   } else {
     process.stdout.write(json);
+  }
+  if (opts.metaOut) {
+    const metaPath = path.resolve(ROOT, opts.metaOut);
+    fs.mkdirSync(path.dirname(metaPath), { recursive: true });
+    fs.writeFileSync(metaPath, `${JSON.stringify(meta, null, 2)}\n`, 'utf8');
   }
 }
 

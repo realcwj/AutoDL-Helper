@@ -2,7 +2,7 @@
 
 **简体中文** | [English](README.en.md)
 
-![Version](https://img.shields.io/badge/version-1.1.0-2563eb)
+![Version](https://img.shields.io/badge/version-1.2.0-2563eb)
 
 **AutoDL 助手**是面向 [AutoDL](https://www.autodl.com/) 普通容器实例的 Tampermonkey 脚本，提供多实例抢开机、按条件抢新实例、实例克隆、刷新恢复、中英文界面以及桌面/声音通知。界面采用固定展开尺寸、自适应系统浅色/深色模式的液态玻璃（SVG SDF 边缘折射与 RGB 色散）悬浮面板，内联 Bootstrap Icons 图标并在不支持 SVG `backdrop-filter` 的浏览器中自动回退为毛玻璃效果。
 
@@ -32,10 +32,11 @@
 ## 通知、语言、调试与运行
 
 - **语言**：默认根据浏览器语言自动选择中文或英文，也可在 **参数配置 → 语言** 中通过横向滑动分段框切换 **浏览器默认 / 简体中文 / English** 并自动保存、即时生效。
+- **外观**：默认跟随浏览器浅色/深色模式，也可在 **参数配置 → 外观** 中通过横向滑动分段框切换 **浏览器默认 / 浅色模式 / 深色模式** 并自动保存、跨标签页同步。
 - **通知**：在 **参数配置 → 通知** 中可开关 **提示音** 与 **浏览器桌面通知**（默认开启桌面通知），点击 **测试通知** 可验证提醒并解锁提示音。面板展开时通知以浮层展示后自动飞入 **运行日志** 页签；面板折叠时在右下角悬浮球上方以气泡展示，所有通知均同步写入 **运行日志**。
 - **调试模式**：在 **参数配置 → 调试模式** 中开启后，跳过开关机、下单、克隆与重试操作并模拟成功汇报；同时可开启 **模拟有库存**，直接跳过缺货与报价等待以便联调。
 - **配置管理**：所有设置修改后自动保存；可在 **参数配置 → 配置管理** 中导出或导入 JSON 格式的设置与全部任务数据（含待启动/已暂停/已完成状态，不含登录凭证），或一键重置配置恢复默认（不影响已创建的云端实例与登录状态）。
-- **版本与更新**：点击面板顶栏的版本气泡可跳转至 **参数配置 → 版本与更新**；支持通过各通道 Release 的 `version.json` 清单在线检测更新并直接展开更新记录，或快捷切换稳定版 / 测试版与打开 GitHub Releases（`GM_xmlhttpRequest` 与 `@connect` 仅用于只读拉取 GitHub Release 上的 `version.json`）。
+- **版本与更新**：启动后静默检测当前通道 Release 的 `version.json` 清单；发现新版本时，折叠态在悬浮球上方显示可点击提示气泡，展开态在顶栏版本号气泡右上角显示红点，点击均可直达 **参数配置 → 版本与更新** 查看待更新内容或切换稳定版 / 测试版（`GM_xmlhttpRequest` 与 `@connect` 仅用于只读拉取 GitHub Release 上的 `version.json`）。
 - 请保持浏览器运行且电脑不休眠；刷新页面后任务会自动恢复。
 
 点击运行即授权自动操作并按 AutoDL 平台规则计费。抢到后实例仍会持续计费；取消任务不会关闭或释放已经创建的实例。
@@ -51,7 +52,7 @@ npm run check        # 构建并校验语法
 npm test             # 构建并运行 tests/core.test.cjs 单元测试
 ```
 
-推送到 `main` 分支后，GitHub Actions（`.github/workflows/release.yml`）会自动构建并发布：版本号递增时按 `{版本号}` → `alpha`（含 `version.json`）→ `latest`（含 `version.json`）顺序发布，使 GitHub Releases 页面保持 `latest` → `alpha` → 最新正式版顺序；版本号未变时仅原地更新 `alpha` 与 `alpha/version.json`。`latest/version.json` 仅维护正式版记录，`alpha/version.json` 仅维护测试版记录。
+推送到 `main` 分支后，GitHub Actions（`.github/workflows/release.yml`）会自动构建并发布：版本号递增时按 `{版本号}` → `alpha`（重置为 `<nextPatch>-alpha.1` 基线及 `version.json`）→ `latest`（含 `version.json`）顺序发布，使 GitHub Releases 页面保持 `latest` → `alpha` → 最新正式版顺序；版本号未变时按每个 commit 一条独立记录原地更新 `alpha` 与 `alpha/version.json`。`latest/version.json` 仅维护正式版记录，`alpha/version.json` 仅维护测试版记录。
 
 ## 问题反馈
 

@@ -64,16 +64,12 @@ jobs:
             console.log({ version, prevTag, isStable });
           '
 
-      - name: Build stable and alpha artifacts
+      - name: Build stable artifact
         id: build
         run: |
-          ALPHA_SEQ="${{ github.run_number }}"
-          ALPHA_VER="${{ steps.meta.outputs.next_patch }}-alpha.${ALPHA_SEQ}"
           SHA="$(git rev-parse --short HEAD)"
-          echo "alpha_ver=${ALPHA_VER}" >> "$GITHUB_OUTPUT"
           echo "sha=${SHA}" >> "$GITHUB_OUTPUT"
           node scripts/build.mjs --channel=stable --out=dist/stable/autodl-helper.user.js --sha="${SHA}" --check
-          node scripts/build.mjs --channel=alpha --alpha-seq="${ALPHA_SEQ}" --out=dist/alpha/autodl-helper.user.js --sha="${SHA}" --check
 
       - name: Configure git identity for tags
         run: |
@@ -85,11 +81,10 @@ jobs:
         run: |
           VERSION="${{ steps.meta.outputs.version }}"
           PREV_TAG="${{ steps.meta.outputs.prev_tag }}"
-          ALPHA_VER="${{ steps.build.outputs.alpha_ver }}"
+          NEXT_PATCH="${{ steps.meta.outputs.next_patch }}"
           SHA="${{ steps.build.outputs.sha }}"
 
           gh release download latest --repo "${REPO}" -p version.json -O dist/prev-latest-version.json --clobber || rm -f dist/prev-latest-version.json
-          gh release download alpha --repo "${REPO}" -p version.json -O dist/prev-alpha-version.json --clobber || rm -f dist/prev-alpha-version.json
 
           if [ -n "$PREV_TAG" ]; then
             node scripts/release-notes.mjs --channel=stable --tag="${VERSION}" --script-version="${VERSION}" --from="${PREV_TAG}" --to=HEAD --out=dist/version-notes.md
@@ -100,8 +95,12 @@ jobs:
             node scripts/release-notes.mjs --channel=stable --tag="latest" --script-version="${VERSION}" --from=NONE --to=HEAD --out=dist/latest-notes.md
             node scripts/version-manifest.mjs --channel=stable --version="${VERSION}" --sha="${SHA}" --from=NONE --to=HEAD --prev=dist/prev-latest-version.json --out=dist/latest-version.json
           fi
+
+          node scripts/version-manifest.mjs --channel=alpha --base="${NEXT_PATCH}" --version="${NEXT_PATCH}-alpha.1" --sha="${SHA}" --from=NONE --to=HEAD --out=dist/alpha-version.json --meta-out=dist/alpha-meta.json
+          ALPHA_SEQ="$(node -e 'console.log(JSON.parse(require("fs").readFileSync("dist/alpha-meta.json","utf8")).seq)')"
+          ALPHA_VER="$(node -e 'console.log(JSON.parse(require("fs").readFileSync("dist/alpha-meta.json","utf8")).version)')"
+          node scripts/build.mjs --channel=alpha --alpha-seq="${ALPHA_SEQ}" --out=dist/alpha/autodl-helper.user.js --sha="${SHA}" --check
           node scripts/release-notes.mjs --channel=alpha --tag="alpha" --script-version="${ALPHA_VER}" --from=NONE --to=HEAD --out=dist/alpha-notes.md
-          node scripts/version-manifest.mjs --channel=alpha --version="${ALPHA_VER}" --sha="${SHA}" --from=NONE --to=HEAD --prev=dist/prev-alpha-version.json --out=dist/alpha-version.json
 
           cp dist/stable/autodl-helper.user.js dist/autodl-helper.user.js
 
@@ -144,7 +143,7 @@ jobs:
       - name: Update alpha release in place
         if: steps.meta.outputs.is_stable != 'true'
         run: |
-          ALPHA_VER="${{ steps.build.outputs.alpha_ver }}"
+          NEXT_PATCH="${{ steps.meta.outputs.next_patch }}"
           SHA="${{ steps.build.outputs.sha }}"
           git fetch --tags --force
           FROM_REF="latest"
@@ -152,8 +151,11 @@ jobs:
             FROM_REF="${{ steps.meta.outputs.prev_tag }}"
           fi
           gh release download alpha --repo "${REPO}" -p version.json -O dist/prev-alpha-version.json --clobber || rm -f dist/prev-alpha-version.json
+          node scripts/version-manifest.mjs --channel=alpha --base="${NEXT_PATCH}" --sha="${SHA}" --from="${FROM_REF:-NONE}" --to=HEAD --prev=dist/prev-alpha-version.json --out=dist/version.json --meta-out=dist/alpha-meta.json
+          ALPHA_SEQ="$(node -e 'console.log(JSON.parse(require("fs").readFileSync("dist/alpha-meta.json","utf8")).seq)')"
+          ALPHA_VER="$(node -e 'console.log(JSON.parse(require("fs").readFileSync("dist/alpha-meta.json","utf8")).version)')"
+          node scripts/build.mjs --channel=alpha --alpha-seq="${ALPHA_SEQ}" --out=dist/alpha/autodl-helper.user.js --sha="${SHA}" --check
           node scripts/release-notes.mjs --channel=alpha --tag="alpha" --script-version="${ALPHA_VER}" --from="${FROM_REF:-NONE}" --to=HEAD --out=dist/alpha-notes.md
-          node scripts/version-manifest.mjs --channel=alpha --version="${ALPHA_VER}" --sha="${SHA}" --from="${FROM_REF:-NONE}" --to=HEAD --prev=dist/prev-alpha-version.json --out=dist/version.json
 
           git tag -fa alpha -m "Alpha build ${ALPHA_VER}"
           git push -f origin alpha

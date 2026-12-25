@@ -187,15 +187,18 @@
     versionChangelog.innerHTML = '';
     const entries = lastUpdateCheck?.hasUpdate
       ? lastUpdateCheck.pendingVersions
-      : (lastUpdateCheck?.versions || []);
+      : (lastUpdateCheck?.currentVersions || []);
     if (!entries.length) {
       versionChangelog.hidden = true;
       return;
     }
     versionChangelog.hidden = false;
+    const titleKey = lastUpdateCheck?.hasUpdate
+      ? 'changelogPendingTitle'
+      : (isAlphaChannel ? 'changelogAlphaHistoryTitle' : 'changelogHistoryTitle');
     versionChangelog.append(el('div', { class: 'version-changelog-head' },
       el('div', { class: 'version-changelog-title' },
-        tr(lastUpdateCheck?.hasUpdate ? 'changelogPendingTitle' : 'changelogHistoryTitle'),
+        tr(titleKey),
         el('span', { class: 'version-changelog-cnt' }, String(entries.length)))));
     for (const item of entries) {
       const rowsEl = el('div', { class: 'version-log-rows' });
