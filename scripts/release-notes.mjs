@@ -80,8 +80,14 @@ function main() {
   const installUrl = `${repoUrl}/releases/download/${updateChannelTag}/autodl-helper.user.js`;
 
   const commits = opts.from === 'NONE' ? [] : collectCommits(opts.from, opts.to, repoUrl);
+  const escapeMentions = text => String(text || '')
+    .split(/(`[^`]*`)/)
+    .map((part, idx) => (idx % 2 === 1
+      ? part
+      : part.replace(/(^|[^A-Za-z0-9_.`/-])(@[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)/g, '$1`$2`')))
+    .join('');
   const changelogLines = commits.length
-    ? commits.map(c => `- ${c.subject} ([\`${c.sha}\`](${c.url}))`)
+    ? commits.map(c => `- ${escapeMentions(c.subject)} ([\`${c.sha}\`](${c.url}))`)
     : opts.channel === 'alpha'
       ? [
         '- No unreleased changes ahead of `latest`; this build matches the latest stable release.'
