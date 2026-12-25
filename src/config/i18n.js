@@ -320,7 +320,7 @@
     imgSelectedPath: { zh: '已选镜像', en: 'Selected' },
     hintSelectRegionFirst: { zh: '先选地区后自动加载', en: 'Loads after selecting region' },
     hintLoadingGpus: { zh: '加载中…', en: 'Loading…' },
-    hintGpusLoaded: { zh: '{count} 种型号（含暂无空闲卡）', en: '{count} model(s) (includes 0 idle)' },
+    hintGpusLoaded: { zh: '{count} 种型号', en: '{count} model(s)' },
     hintGpusEmpty: { zh: '所选地区无可选 GPU', en: 'No GPUs in selected regions' },
     hintGpusFailed: { zh: 'GPU 加载失败', en: 'Failed to load GPUs' },
     errPickGpuFirst: { zh: '先选择 GPU 型号', en: 'Select GPU model(s) first' },
