@@ -209,7 +209,7 @@
       resetImages('optImageWaitGpu'); resetDrivers(); refreshNewForm();
       return;
     }
-    const nextImgScope = `${imageType.value}|${gpuArchKey(gpus)}`;
+    const nextImgScope = `${currentImageType}|${gpuArchKey(gpus)}`;
     if (nextImgScope !== loadedImageScopeKey) autoLoad('images', loadImages);
     autoLoad('drivers', loadDrivers);
     refreshNewForm();
@@ -375,14 +375,15 @@
       setHint(driverHint, 'hintDriversFailed'); throw error;
     } finally { if (generation === driverQueryGeneration) refreshNewForm(); }
   }
-  const imgTypeBase = el('option', { value: 'base' }), imgTypePriv = el('option', { value: 'private' });
-  bindText(imgTypeBase, 'optImageBase'); bindText(imgTypePriv, 'optImagePrivate');
-  const imageType = el('select', {}, imgTypeBase, imgTypePriv);
+  let currentImageType = 'base', selectedImageUuid = '';
   let imagePlaceholderKey = 'optImageWaitGpu';
-  const imageSelect = el('select', {}, el('option', { value: '' }));
-  bindLang(() => { const opt = imageSelect.querySelector('option[value=""]'); if (opt) opt.textContent = tr(imagePlaceholderKey); });
+  const imgSourceLabel = el('span', { class: 'field-label' }); bindText(imgSourceLabel, 'lblImageSource');
+  const imageSourcePicks = el('div', { class: 'picks', role: 'radiogroup' });
+  bindLang(() => imageSourcePicks.setAttribute('aria-label', tr('lblImageSource')));
   const imageCascadeWrap = el('div', { class: 'image-cascade' });
-  const imagePrivWrap = el('div', { class: 'image-priv-wrap', hidden: true }, label('lblImageUse', imageSelect));
+  const imgPrivLabel = el('span', { class: 'field-label' }); bindText(imgPrivLabel, 'lblImageUse');
+  const imagePrivPicks = el('div', { class: 'picks' });
+  const imagePrivWrap = el('div', { class: 'image-priv-wrap', hidden: true }, imgPrivLabel, imagePrivPicks);
   const imagePathPill = el('div', { class: 'image-path-pill', hidden: true });
   let images = [], imageTree = [], selectedImagePath = [], imageQueryGeneration = 0, gpuQueryGeneration = 0;
   function imgLevelLabel(depth) {
@@ -392,14 +393,54 @@
       depth === 3 ? tr('imgLevelCuda') :
       tr('imgLevelOther', { n: depth + 1 });
   }
+  function renderImageSourcePills() {
+    imageSourcePicks.replaceChildren(...[['base', 'optImageBase'], ['private', 'optImagePrivate']].map(([val, key]) => {
+      const active = currentImageType === val;
+      const b = el('button', {
+        type: 'button',
+        role: 'radio',
+        'aria-checked': String(active),
+        class: active ? 'selected' : '',
+        onclick: () => {
+          if (currentImageType === val) return;
+          currentImageType = val;
+          renderImageSourcePills();
+          resetImages('optImageLoading');
+          refreshNewForm();
+          if (gpuPicker.get().length) autoLoad('images', loadImages);
+        }
+      }, tr(key));
+      return b;
+    }));
+  }
   function renderImageCascade() {
-    const isBase = imageType.value === 'base';
+    renderImageSourcePills();
+    const isBase = currentImageType === 'base';
     imageCascadeWrap.hidden = !isBase;
     imagePrivWrap.hidden = isBase;
     if (!isBase) {
-      const picked = images.find(i => i.uuid === imageSelect.value && i.type === 'private');
+      const privList = images.filter(i => i.type === 'private');
+      const picked = privList.find(i => i.uuid === selectedImageUuid) || null;
+      selectedImageUuid = picked ? picked.uuid : '';
       imagePathPill.hidden = !picked;
       imagePathPill.textContent = picked ? `${tr('imgSelectedPath')}：${picked.name}` : '';
+      if (!privList.length) {
+        imagePrivPicks.replaceChildren(el('div', { class: 'muted' }, tr(imagePlaceholderKey)));
+      } else {
+        imagePrivPicks.replaceChildren(...privList.map(img => {
+          const active = img.uuid === selectedImageUuid;
+          return el('button', {
+            type: 'button',
+            class: active ? 'selected' : '',
+            'aria-pressed': String(active),
+            onclick: () => {
+              selectedImageUuid = active ? '' : img.uuid;
+              renderImageCascade();
+              refreshNewForm();
+            }
+          }, img.name);
+        }));
+      }
       return;
     }
     if (!imageTree.length) {
@@ -408,47 +449,45 @@
       return;
     }
     const { levels, leaf } = imageCascadeLevels(imageTree, selectedImagePath);
-    imageSelect.value = leaf ? leaf.uuid : '';
+    selectedImageUuid = leaf ? leaf.uuid : '';
     imagePathPill.hidden = !leaf;
     imagePathPill.textContent = leaf ? `${tr('imgSelectedPath')}：${leaf.name}` : '';
     imageCascadeWrap.replaceChildren(...levels.map(lvl => {
       const lblText = imgLevelLabel(lvl.depth);
-      const sel = el('select', {
-        'aria-label': lblText,
-        onchange: () => {
-          const val = sel.value;
-          const nextPath = selectedImagePath.slice(0, lvl.depth);
-          if (val) {
-            nextPath[lvl.depth] = val;
-            // 若下游层级仅有一个可选项则自动补齐，减少多余点击。
-            let probe = imageCascadeLevels(imageTree, nextPath);
-            while (!probe.leaf) {
-              const tail = probe.levels[probe.levels.length - 1];
-              if (!tail || tail.selected || tail.options.length !== 1) break;
-              nextPath[tail.depth] = tail.options[0].value;
-              probe = imageCascadeLevels(imageTree, nextPath);
+      const picks = el('div', { class: 'picks', role: 'group', 'aria-label': lblText }, ...lvl.options.map(opt => {
+        const active = opt.value === lvl.selected;
+        return el('button', {
+          type: 'button',
+          class: active ? 'selected' : '',
+          'aria-pressed': String(active),
+          onclick: () => {
+            const nextPath = selectedImagePath.slice(0, lvl.depth);
+            if (!active) {
+              nextPath[lvl.depth] = opt.value;
+              // 若下游层级仅有一个可选项则自动补齐，减少多余点击。
+              let probe = imageCascadeLevels(imageTree, nextPath);
+              while (!probe.leaf) {
+                const tail = probe.levels[probe.levels.length - 1];
+                if (!tail || tail.selected || tail.options.length !== 1) break;
+                nextPath[tail.depth] = tail.options[0].value;
+                probe = imageCascadeLevels(imageTree, nextPath);
+              }
             }
+            selectedImagePath = nextPath;
+            renderImageCascade();
+            refreshNewForm();
           }
-          selectedImagePath = nextPath;
-          renderImageCascade();
-          refreshNewForm();
-        }
-      },
-        el('option', { value: '' }, tr('imgLevelPick', { level: lblText })),
-        ...lvl.options.map(opt => el('option', { value: opt.value }, opt.label)));
-      sel.value = lvl.selected;
-      return el('label', {}, el('span', { class: 'field-label' }, lblText), sel);
+        }, opt.label);
+      }));
+      return el('div', { class: 'image-level-row' }, el('span', { class: 'field-label' }, lblText), picks);
     }));
   }
   function resetImages(key) {
     cancelAuto('images');
-    imageQueryGeneration++; images = []; imageTree = []; selectedImagePath = []; loadedImageScopeKey = '';
+    imageQueryGeneration++; images = []; imageTree = []; selectedImagePath = []; selectedImageUuid = ''; loadedImageScopeKey = '';
     imagePlaceholderKey = key;
-    imageSelect.replaceChildren(el('option', { value: '' }, tr(imagePlaceholderKey)));
     renderImageCascade();
   }
-  imageType.addEventListener('change', () => { resetImages('optImageLoading'); refreshNewForm(); if (gpuPicker.get().length) autoLoad('images', loadImages); });
-  imageSelect.addEventListener('change', () => { renderImageCascade(); refreshNewForm(); });
   async function loadRegions() {
     const account = session().account;
     const data = await api.call('/api/v1/region/list', undefined, account);
@@ -480,11 +519,11 @@
     const gpus = gpuPicker.get(); if (!gpus.length) throw new Error(tr('errPickGpuFirst'));
     const architectures = new Set(gpus.map(g => `${g.chip_corp}/${g.cpu_arch}`));
     if (architectures.size !== 1) throw new Error(tr('errMixedArch'));
-    const generation = ++imageQueryGeneration, type = imageType.value, arch = gpuArchKey(gpus);
-    const prevUuid = imageSelect.value;
+    const generation = ++imageQueryGeneration, type = currentImageType, arch = gpuArchKey(gpus);
+    const prevUuid = selectedImageUuid;
     const body = { chip_corp: [gpus[0].chip_corp], cpu_arch: [gpus[0].cpu_arch] };
     const data = await api.call(type === 'base' ? '/api/v1/image/all' : '/api/v1/image/private/get', body, session().account);
-    if (generation !== imageQueryGeneration || type !== imageType.value) return;
+    if (generation !== imageQueryGeneration || type !== currentImageType) return;
     if (!Array.isArray(data)) throw new Error(tr('errImageSchema'));
     imageTree = type === 'base' ? data : [];
     images = type === 'base' ? flattenImages(data) : data.map(i => ({ type: 'private', uuid: i.image_uuid,
@@ -492,21 +531,21 @@
     images = images.map(i => ({ ...i, chip_corp: i.chip_corp || gpus[0].chip_corp, cpu_arch: i.cpu_arch || gpus[0].cpu_arch }));
     loadedImageScopeKey = `${type}|${arch}`;
     imagePlaceholderKey = images.length ? 'optImagePick' : 'optImageEmpty';
-    imageSelect.replaceChildren(el('option', { value: '' }, tr(imagePlaceholderKey)),
-      ...images.map(i => el('option', { value: i.uuid }, i.name)));
     if (type === 'base') {
       const check = imageCascadeLevels(imageTree, selectedImagePath);
-      if (check.leaf) imageSelect.value = check.leaf.uuid;
+      if (check.leaf) selectedImageUuid = check.leaf.uuid;
       else if (prevUuid && images.some(i => i.uuid === prevUuid)) {
         const hit = images.find(i => i.uuid === prevUuid);
         selectedImagePath = hit.name.split(' / ');
-        imageSelect.value = prevUuid;
+        selectedImageUuid = prevUuid;
       } else {
         selectedImagePath = check.levels.map(l => l.selected).filter(Boolean);
-        imageSelect.value = '';
+        selectedImageUuid = '';
       }
     } else if (prevUuid && images.some(i => i.uuid === prevUuid)) {
-      imageSelect.value = prevUuid;
+      selectedImageUuid = prevUuid;
+    } else {
+      selectedImageUuid = '';
     }
     renderImageCascade();
     refreshNewForm();
@@ -532,12 +571,14 @@
       el('div', { class: 'filter-group-head' }, grpDiskTitle, diskMaxHint),
       el('div', { class: 'pair-grid' }, label('lblMinExpand', minExpand), label('lblExpand', expand))));
   const imageFields = el('fieldset', {},
-    el('div', { class: 'image-top-row' }, label('lblImageSource', imageType), imagePathPill),
+    el('div', { class: 'image-top-row' },
+      el('div', { class: 'image-source-group' }, imgSourceLabel, imageSourcePicks),
+      imagePathPill),
     imageCascadeWrap,
     imagePrivWrap);
   renderImageCascade();
   const startNewButton = iconButton('btnCreateNew', 'plusLg', safeAction(async () => {
-      const image = images.find(i => i.uuid === imageSelect.value && i.type === imageType.value);
+      const image = images.find(i => i.uuid === selectedImageUuid && i.type === currentImageType);
       const selectedGpus = gpuPicker.get();
       if (image && selectedGpus.some(g => g.chip_corp !== image.chip_corp || g.cpu_arch !== image.cpu_arch)) throw new Error(tr('errArchChanged'));
       const c = { gpus: selectedGpus.map(g => g.name), regions: regionPicker.get(), gpuCount: Number(gpuCount.value),
@@ -598,7 +639,7 @@
   function refreshNewForm() {
     const hasRegion = regionPicker.get().length > 0;
     const hasGpu = hasRegion && gpuPicker.get().length > 0;
-    const hasImage = hasGpu && Boolean(imageSelect.value);
+    const hasImage = hasGpu && Boolean(selectedImageUuid);
     filtersFields.disabled = !hasGpu; imageFields.disabled = !hasGpu;
     minimumDriverField.hidden = driverMode.value !== 'minimum'; driverExact.hidden = driverMode.value !== 'exact';
     driverValue.disabled = driverMode.value !== 'minimum' || !driverVersions.length;
