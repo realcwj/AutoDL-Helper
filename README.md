@@ -21,12 +21,12 @@
 
 ### 下载
 
-| 通道 | 安装链接 | 更新频率 | 适用场景 |
-| :--- | :--- | :--- | :--- |
-| **稳定版（推荐）** | [autodl-helper.user.js](https://github.com/realcwj/AutoDL-Helper/releases/download/latest/autodl-helper.user.js) | 正式版本发布时更新 | 日常使用 |
-| **Alpha 预览版** | [autodl-helper.user.js](https://github.com/realcwj/AutoDL-Helper/releases/download/alpha/autodl-helper.user.js) | 每次 `main` 提交自动构建 | 体验最新改动 |
+| 通道 | Greasy Fork | GitHub 直链 | 更新频率 | 适用场景 |
+| :--- | :--- | :--- | :--- | :--- |
+| **稳定版（推荐）** | [前往安装](https://greasyfork.org/zh-CN/scripts/612945-autodl-%E5%8A%A9%E6%89%8B) | [autodl-helper.user.js](https://github.com/realcwj/AutoDL-Helper/releases/download/latest/autodl-helper.user.js) | 正式版本发布时更新 | 日常使用 |
+| **Alpha 预览版** | [前往安装](https://greasyfork.org/zh-CN/scripts/612946-autodl-%E5%8A%A9%E6%89%8B) | [autodl-helper.user.js](https://github.com/realcwj/AutoDL-Helper/releases/download/alpha/autodl-helper.user.js) | 每次 `main` 提交自动构建 | 体验最新改动 |
 
-脚本已配置 `@updateURL` 与 `@downloadURL`，会持续跟随对应通道自动检查更新。
+脚本已配置 `@updateURL` 与 `@downloadURL`（也可直接通过 Greasy Fork 安装与更新），会持续跟随对应通道自动检查更新。
 
 </div>
 
@@ -85,7 +85,7 @@
     <td valign="middle">
       <ol>
         <li>在 Chrome 或 Edge 安装 <a href="https://www.tampermonkey.net/">Tampermonkey</a>。</li>
-        <li>点击上方表格中的安装链接，在 Tampermonkey 页面确认安装。</li>
+        <li>点击上方表格中的 Greasy Fork 或 GitHub 直链，在 Tampermonkey 页面确认安装。</li>
         <li>登录 <a href="https://www.autodl.com/console/instance/list">AutoDL 控制台</a> 并刷新页面，点击右下角圆形悬浮按钮展开面板。</li>
       </ol>
     </td>

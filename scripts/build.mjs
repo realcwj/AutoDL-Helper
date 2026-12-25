@@ -72,12 +72,14 @@ function readGitInfo() {
 function buildHeader(pkg, meta) {
   const us = pkg.userscript;
   const repoUrl = `https://github.com/${us.repo}`;
-  const releaseTag = meta.channel === 'alpha' ? 'alpha' : 'latest';
+  const isAlpha = meta.channel === 'alpha';
+  const nameSuffix = isAlpha ? ' (Alpha)' : '';
+  const releaseTag = isAlpha ? 'alpha' : 'latest';
   const assetUrl = `${repoUrl}/releases/download/${releaseTag}/autodl-helper.user.js`;
   const lines = [
     '// ==UserScript==',
-    `// @name         ${us.name}`,
-    `// @name:en      ${us.nameEn}`,
+    `// @name         ${us.name}${nameSuffix}`,
+    `// @name:en      ${us.nameEn}${nameSuffix}`,
     `// @namespace    ${us.namespace}`,
     `// @version      ${meta.scriptVersion}`,
     ...(us.license ? [`// @license      ${us.license}`] : []),

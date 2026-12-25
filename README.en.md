@@ -21,12 +21,12 @@ Multi-instance GPU startup, filtered instance creation, cloning, and live GPU ra
 
 ### Download
 
-| Channel | Install link | Update cadence | Best for |
-| :--- | :--- | :--- | :--- |
-| **Stable (recommended)** | [autodl-helper.user.js](https://github.com/realcwj/AutoDL-Helper/releases/download/latest/autodl-helper.user.js) | Formal version releases only | Daily use |
-| **Alpha preview** | [autodl-helper.user.js](https://github.com/realcwj/AutoDL-Helper/releases/download/alpha/autodl-helper.user.js) | Rebuilt on every push to `main` | Early testing |
+| Channel | Greasy Fork | GitHub direct | Update cadence | Best for |
+| :--- | :--- | :--- | :--- | :--- |
+| **Stable (recommended)** | [Install](https://greasyfork.org/zh-CN/scripts/612945-autodl-%E5%8A%A9%E6%89%8B) | [autodl-helper.user.js](https://github.com/realcwj/AutoDL-Helper/releases/download/latest/autodl-helper.user.js) | Formal version releases only | Daily use |
+| **Alpha preview** | [Install](https://greasyfork.org/zh-CN/scripts/612946-autodl-%E5%8A%A9%E6%89%8B) | [autodl-helper.user.js](https://github.com/realcwj/AutoDL-Helper/releases/download/alpha/autodl-helper.user.js) | Rebuilt on every push to `main` | Early testing |
 
-`@updateURL` and `@downloadURL` stay pinned to the channel you installed for automatic updates.
+`@updateURL` and `@downloadURL` stay pinned to the channel you installed (Greasy Fork also tracks updates automatically).
 
 </div>
 
@@ -87,7 +87,7 @@ Multi-instance GPU startup, filtered instance creation, cloning, and live GPU ra
     <td valign="middle">
       <ol>
         <li>Install <a href="https://www.tampermonkey.net/">Tampermonkey</a> in Chrome or Edge.</li>
-        <li>Click an install link in the table above and confirm installation in Tampermonkey.</li>
+        <li>Click a Greasy Fork or GitHub direct link in the table above and confirm installation in Tampermonkey.</li>
         <li>Sign in to the <a href="https://www.autodl.com/console/instance/list">AutoDL console</a>, refresh, and click the circular floating button in the bottom-right corner.</li>
       </ol>
     </td>
