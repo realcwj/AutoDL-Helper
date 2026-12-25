@@ -104,18 +104,20 @@
     if (c.minMemoryGb > 0 && !(m.mem_per_gpu * c.gpuCount >= c.minMemoryGb * GiB)) return false;
     if ([3, 4, 5, 6].includes(Number(m.on_line))) return false;
     if (m.max_instance_num != null && Number(m.max_instance_num) <= Number(m.binding_instance_num)) return false;
+    if (m.health_status != null && Number(m.health_status) !== 0) return false;
+    if (m.heart_status != null && Number(m.heart_status) !== 0) return false;
     if (!c.regions.some(r => r.signs.includes(m.region_sign))) return false;
-    const expandGb = Math.max(c.minExpandGb, c.expandGb);
+    const expandGb = Math.max(Number(c.minExpandGb) || 0, Number(c.expandGb) || 0);
     if (expandGb > 0 && !(m.max_data_disk_expand_size >= expandGb * GiB)) return false;
-    if (c.driver.mode === 'minimum') {
+    if (c.driver?.mode === 'minimum') {
       const d = compareVersion(m.driver_version, c.driver.value);
       if (d === null || d < 0) return false;
     }
-    if (c.driver.mode === 'exact' && !c.driver.value.split(/[,，\s]+/).some(v => compareVersion(m.driver_version, v) === 0)) return false;
-    if (c.image.chip_corp && c.image.chip_corp !== m.chip_corp) return false;
-    if (c.image.cpu_arch && c.image.cpu_arch !== m.cpu_arch) return false;
+    if (c.driver?.mode === 'exact' && !c.driver.value.split(/[,，\s]+/).some(v => compareVersion(m.driver_version, v) === 0)) return false;
+    if (c.image?.chip_corp && c.image.chip_corp !== m.chip_corp) return false;
+    if (c.image?.cpu_arch && c.image.cpu_arch !== m.cpu_arch) return false;
     // 没有 CUDA 筛选项；只排除网站明确不兼容的镜像/主机组合。
-    if (m.chip_corp === 'nvidia' && c.image.cuda && m.highest_cuda_version) {
+    if (m.chip_corp === 'nvidia' && c.image?.cuda && m.highest_cuda_version) {
       const d = compareVersion(m.highest_cuda_version, c.image.cuda);
       if (d !== null && d < 0) return false;
     }
@@ -139,6 +141,7 @@
     const { min, max } = priceRange(c);
     if (max > 0 && min > max) throw new Error(tr('errValidatePriceOrder'));
     if ([min, max].some(v => Math.abs(v * 1000 - Math.round(v * 1000)) > 1e-8)) throw new Error(tr('errValidatePriceDigits'));
+    if (!c.driver || typeof c.driver !== 'object') throw new Error(tr('errValidateDriverMin'));
     if (c.driver.mode === 'minimum' && compareVersion(c.driver.value, '0') === null) throw new Error(tr('errValidateDriverMin'));
     if (c.driver.mode === 'exact' && !c.driver.value.split(/[,，\s]+/).filter(Boolean).length) throw new Error(tr('errValidateDriverExactEmpty'));
     if (c.driver.mode === 'exact' && c.driver.value.split(/[,，\s]+/).filter(Boolean).some(v => compareVersion(v, '0') === null)) throw new Error(tr('errValidateDriverExactFormat'));

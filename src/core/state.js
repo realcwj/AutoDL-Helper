@@ -50,6 +50,9 @@
       task.simulated = false;
       task.errors = 0;
       task.runCount = (task.runCount || 1) + 1;
+    } else if (task.status === 'cancelled') {
+      delete task.lastAction;
+      task.errors = 0;
     }
     task.status = 'active';
     task.startedAt = now;
@@ -62,5 +65,5 @@
     if (!task) return;
     if (!canRemoveTask(task)) throw new Error(tr('errCannotRemove'));
     state.tasks = state.tasks.filter(t => t.id !== id);
-    state.events = state.events.filter(e => e.id !== id);
+    state.events = state.events.filter(e => (e.taskId || e.id) !== id);
   }

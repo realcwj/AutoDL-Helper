@@ -29,7 +29,8 @@
             catch { reject(new Error('Invalid JSON')); }
           },
           onerror: () => reject(new Error('Network error')),
-          ontimeout: () => reject(new Error('Timeout'))
+          ontimeout: () => reject(new Error('Timeout')),
+          onabort: () => reject(new Error('Aborted'))
         });
       });
     }
@@ -77,18 +78,22 @@
     }
   }
   async function dispatchEvents() {
-    for (const event of read().events) {
-      const settings = read().settings;
+    const matchEvent = (list, target) => target.eventId
+      ? list.find(e => e.eventId === target.eventId)
+      : list.find(e => e.id === target.id && e.createdAt === target.createdAt);
+    const snapshot = read();
+    for (const event of Array.isArray(snapshot.events) ? snapshot.events : []) {
+      const settings = normalizeSettings(read().settings);
       const title = tr(event.simulated ? 'notifyDebugTitle' : 'notifyTitle', { name: event.taskName });
       const text = tr(event.simulated ? 'notifyDebugBody' : 'notifyBody', { uuid: event.instanceUuid });
       if (!event.desktop && settings.desktop) {
         try {
           GM_notification({ title, text, timeout: 10000 });
-          await update(s => { const e = s.events.find(e => e.id === event.id); if (e) e.desktop = true; });
+          await update(s => { const e = matchEvent(s.events, event); if (e) e.desktop = true; });
         } catch { /* 通知权限异常不影响声音和其他任务。 */ }
       }
       if (!event.sound && settings.sound) {
-        try { await beep(); await update(s => { const e = s.events.find(e => e.id === event.id); if (e) e.sound = true; }); }
+        try { await beep(); await update(s => { const e = matchEvent(s.events, event); if (e) e.sound = true; }); }
         catch { /* 浏览器的自动播放限制不会影响抢卡；面板提醒用户解锁声音。 */ }
       }
     }
@@ -101,18 +106,18 @@
     try {
       await navigator.locks.request(`${KEY}-runner`, { ifAvailable: true }, async lock => {
         runner = !!lock; renderTasks(); if (!lock) return;
-        if ((read().nextCycleAt || 0) > Date.now()) return;
-        await update(s => { s.nextCycleAt = Date.now() + s.settings.intervalSeconds * 1000; });
+        if ((read().nextCycleAt || 0) > Date.now() + 250) return;
+        await update(s => { s.nextCycleAt = Date.now() + normalizeSettings(s.settings).intervalSeconds * 1000; });
         const activeCount = read().tasks.filter(monitored).length;
         if (activeCount > 0) queueTrace({ kind: 'neutral', scope: 'engine', text: tr('logCycleSummary', { count: activeCount }), meta: { activeCount, loggedIn: !!session().token, jsHeap: readMemoryInfo() } });
         await engine.tick(); await dispatchEvents();
         await flushTraces();
-        await update(s => { s.nextCycleAt = Date.now() + s.settings.intervalSeconds * 1000; });
+        await update(s => { s.nextCycleAt = Date.now() + normalizeSettings(s.settings).intervalSeconds * 1000; });
       });
     } catch (error) {
       queueTrace({ kind: 'error', scope: 'engine', text: error.message || String(error), meta: { error } });
       await flushTraces();
       notice(error.message, 'error');
     }
-    finally { busy = false; loopTimer = setTimeout(loop, Math.max(MIN_INTERVAL_SECONDS, Number(read().settings.intervalSeconds) || DEFAULT_SETTINGS.intervalSeconds) * 1000); }
+    finally { busy = false; loopTimer = setTimeout(loop, Math.max(MIN_INTERVAL_SECONDS, Number(read().settings?.intervalSeconds) || DEFAULT_SETTINGS.intervalSeconds) * 1000); }
   }

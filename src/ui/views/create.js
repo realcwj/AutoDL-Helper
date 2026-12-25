@@ -142,6 +142,7 @@
         window.removeEventListener('pointermove', move);
         window.removeEventListener('pointerup', end);
         window.removeEventListener('pointercancel', end);
+        window.removeEventListener('blur', end);
         syncOrderFromDom(ghost, pill);
         const dest = pill.getBoundingClientRect();
         ghost.style.transition = 'transform .16s cubic-bezier(.22,1,.36,1), opacity .16s ease';
@@ -155,6 +156,7 @@
       window.addEventListener('pointermove', move);
       window.addEventListener('pointerup', end);
       window.addEventListener('pointercancel', end);
+      window.addEventListener('blur', end);
     };
     function render() {
       available.replaceChildren(...options.map(o => button(o.name, () => {
@@ -370,7 +372,14 @@
       syncCreateSpecOptions();
     } catch (error) {
       if (generation !== driverQueryGeneration || account !== session().account) return;
+      specHostRows = [];
+      specLoaded = false;
       specLoading = false;
+      driverVersions = [];
+      exactVersions.clear();
+      driverPlaceholderKey = 'optNoDrivers';
+      driverValue.replaceChildren(el('option', { value: '' }, tr(driverPlaceholderKey)));
+      renderDriverOptions();
       syncCreateSpecOptions();
       setHint(driverHint, 'hintDriversFailed'); throw error;
     } finally { if (generation === driverQueryGeneration) refreshNewForm(); }
@@ -506,6 +515,7 @@
         api.call('/api/v1/machine/gpu_type', undefined, account)
       ]);
       if (generation !== gpuQueryGeneration || account !== session().account) return;
+      if (!Array.isArray(regional) || !Array.isArray(catalog)) throw new Error(tr('errInvalidResponse'));
       const options = regionalGpuOptions(regional, catalog);
       gpuPicker.setOptions(options);
       if (options.length) setHint(gpuHint, 'hintGpusLoaded', { count: options.length });
@@ -518,12 +528,16 @@
   async function loadImages() {
     const gpus = gpuPicker.get(); if (!gpus.length) throw new Error(tr('errPickGpuFirst'));
     const architectures = new Set(gpus.map(g => `${g.chip_corp}/${g.cpu_arch}`));
-    if (architectures.size !== 1) throw new Error(tr('errMixedArch'));
-    const generation = ++imageQueryGeneration, type = currentImageType, arch = gpuArchKey(gpus);
+    if (architectures.size !== 1) {
+      resetImages('errMixedArch');
+      refreshNewForm();
+      throw new Error(tr('errMixedArch'));
+    }
+    const generation = ++imageQueryGeneration, type = currentImageType, arch = gpuArchKey(gpus), account = session().account;
     const prevUuid = selectedImageUuid;
     const body = { chip_corp: [gpus[0].chip_corp], cpu_arch: [gpus[0].cpu_arch] };
-    const data = await api.call(type === 'base' ? '/api/v1/image/all' : '/api/v1/image/private/get', body, session().account);
-    if (generation !== imageQueryGeneration || type !== currentImageType) return;
+    const data = await api.call(type === 'base' ? '/api/v1/image/all' : '/api/v1/image/private/get', body, account);
+    if (generation !== imageQueryGeneration || type !== currentImageType || account !== session().account) return;
     if (!Array.isArray(data)) throw new Error(tr('errImageSchema'));
     imageTree = type === 'base' ? data : [];
     images = type === 'base' ? flattenImages(data) : data.map(i => ({ type: 'private', uuid: i.image_uuid,
@@ -736,13 +750,16 @@
   async function loadCloneGpus() {
     const generation = cloneScopeGeneration, account = session().account, sources = [...selectedInstances.values()];
     if (!sources.length || clonePanel.hidden) return;
-    const regions = groupRegions(await api.regions(account));
+    const regionData = await api.regions(account);
+    if (generation !== cloneScopeGeneration || account !== session().account) return;
+    const regions = groupRegions(Array.isArray(regionData) ? regionData : []);
     const selected = sources.map(source => regions.find(r => r.signs.includes(source.region_sign)));
     if (selected.some(r => !r)) throw new Error(tr('errCloneRegionUnknown'));
     const uniqueRegions = [...new Map(selected.map(r => [r.id, r])).values()];
     const [catalog, ...regional] = await Promise.all([api.call('/api/v1/machine/gpu_type', undefined, account),
       ...uniqueRegions.map(r => api.call('/api/v1/machine/region/gpu_type', { region_sign_list: r.signs }, account))]);
     if (generation !== cloneScopeGeneration || account !== session().account) return;
+    if (!Array.isArray(catalog) || !regional.every(Array.isArray)) throw new Error(tr('errInvalidResponse'));
     const common = regional.map(rows => new Set(regionalGpuOptions(rows, catalog).map(g => g.id)));
     cloneRegions = uniqueRegions; cloneScopeReady = true;
     cloneCommonCount = common.length;

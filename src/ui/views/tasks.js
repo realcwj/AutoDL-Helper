@@ -191,7 +191,7 @@
         specGrid.append(
           specBox('cpu', 'specGpu', false, flowChips(c.gpus, c.gpuCount)),
           specBox('geoAlt', 'specRegion', false, flowChips(c.regions.map(r => r.name))),
-          specBox('disc', 'specImage', true, el('div', { class: 'spec-val' }, c.image.name)));
+          specBox('disc', 'specImage', true, el('div', { class: 'spec-val' }, c.image?.name || '')));
         const diskKvs = [
           kvPair(tr('specExpand'), `${c.expandGb} GB`),
           kvPair(tr('specMaxExpand'), `≥ ${c.minExpandGb} GB`)
@@ -226,15 +226,16 @@
             el('div', { class: 'spec-sub' }, tr('specExistingHint'))));
       }
       if (t.quote) {
+        const qCount = Math.max(1, Number(t.config?.gpuCount) || 1);
         specGrid.append(specBox('tag', 'specQuote', true, el('div', { class: 'spec-kv-list' },
-          kvPair(tr('specQuotePer'), `¥${yuan(t.quote.gpuHourlyMilli / t.config.gpuCount)}/h`),
+          kvPair(tr('specQuotePer'), `¥${yuan(t.quote.gpuHourlyMilli / qCount)}/h`),
           kvPair(tr('specQuoteTotal'), `¥${yuan(t.quote.gpuHourlyMilli)}/h`),
           kvPair(tr('specQuoteDisk'), `¥${yuan(t.quote.diskDailyMilli)}/d`))));
       }
       if (t.kind !== 'existing' && t.instanceUuid) {
         specGrid.append(specBox('cpu', 'specResultInst', true, el('div', { class: 'spec-val mono' }, t.instanceUuid)));
       }
-      const event = s.events.find(e => e.id === t.id);
+      const event = [...s.events].reverse().find(e => (e.taskId || e.id) === t.id);
       const statusText = t.message || (t.status === 'idle' ? '' : tr('msgWaitFirstCheck'));
       const showBubble = Boolean(statusText) && !(t.status === 'idle' && !t.intent && !t.pausedAt);
       card.append(actions,
@@ -245,7 +246,7 @@
         card.append(el('div', { class: 'task-actions-footer' }, button(tr(active(t) ? 'btnReconcileRetry' : 'btnReconcileDone'), safeAction(async () => {
           if (!window.confirm(tr(active(t) ? 'confirmReconcileActive' : 'confirmReconcileCancel', { marker: t.marker }))) return;
           await update(s => { const task = s.tasks.find(x => x.id === t.id); if (task && !task.instanceUuid && task.intent?.at === t.intent.at) {
-            task.intent = null; task.nextAt = 0; task.message = tr(active(task) ? 'msgReconcileClearedActive' : 'msgPausedByUser');
+            task.intent = null; task.nextAt = 0; task.message = tr(active(task) ? 'msgReconcileClearedActive' : task.status === 'cancelled' ? 'msgReconcileClearedCancel' : 'msgPausedByUser');
           } });
           pushBubble(tr('bubbleClearedIntent', { name: t.name }), 'neutral');
         }))));

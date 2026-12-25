@@ -52,9 +52,12 @@
     async pages(path, body, account) {
       const result = [];
       for (let page = 1; ; page++) {
-        const { list, page_size = 90, result_total } = await this.call(path, { ...body, page_index: page, page_size: 90 }, account);
+        const data = await this.call(path, { ...body, page_index: page, page_size: 90 }, account);
+        const list = Array.isArray(data?.list) ? data.list : [];
+        const pageSize = Number(data?.page_size) || 90;
+        const resultTotal = data?.result_total;
         result.push(...list);
-        if (!list.length || (result_total != null ? result.length >= result_total : list.length < page_size)) return result;
+        if (!list.length || (resultTotal != null ? result.length >= resultTotal : list.length < pageSize)) return result;
       }
     }
     instances(account) { return this.pages('/api/v1/instance', { status: [], charge_type: [], name: '', sub_name: '' }, account); }
@@ -70,8 +73,9 @@
       const payload = task.kind === 'clone' ? clonePayload(task, machine) : createPayload(task, machine);
       const data = await this.call('/api/v1/order/price/preview', payload.price_info, task.account);
       // 与官网一致，最后一条 instance 折扣记录给出最终 GPU 费用。
-      const instance = data.discount_list.filter(d => d.product_type === 'instance').at(-1);
-      const gpuHourlyMilli = instance ? instance.origin_price - instance.total_reduction : data.origin_price;
+      const discounts = Array.isArray(data?.discount_list) ? data.discount_list : [];
+      const instance = discounts.filter(d => d && d.product_type === 'instance').at(-1);
+      const gpuHourlyMilli = instance ? instance.origin_price - instance.total_reduction : data?.origin_price;
       if (!(gpuHourlyMilli >= 0)) throw new ApiError(tr('errInvalidPrice'), 'InvalidPrice');
       return { gpuHourlyMilli, diskDailyMilli: data.data_disk_info?.data_disk_deal_daily_price || 0 };
     }

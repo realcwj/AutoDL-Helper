@@ -88,10 +88,12 @@
     const panelRect = panel.getBoundingClientRect();
     const topEl = panel.querySelector('.top');
     const topRect = topEl ? topEl.getBoundingClientRect() : panelRect;
-    const offsetIndex = noticeLayer.children.length;
+    const usedSlots = new Set([...noticeLayer.children].map(n => Number(n.dataset.slot)));
+    let offsetIndex = 0;
+    while (usedSlots.has(offsetIndex)) offsetIndex++;
     const startX = panelRect.left + panelRect.width / 2;
     const startY = topRect.bottom + 8 + offsetIndex * 42;
-    const toast = el('div', { class: `notice-toast kind-${kind}`, title: options.title || tr('clickToDismiss'),
+    const toast = el('div', { class: `notice-toast kind-${kind}`, 'data-slot': String(offsetIndex), title: options.title || tr('clickToDismiss'),
       style: `left:${startX}px;top:${startY}px;transform:translate(-50%,0)` },
       el('span', { class: 'notice-dot', 'aria-hidden': 'true' }), el('span', {}, text));
     let archived = false, timer = null;

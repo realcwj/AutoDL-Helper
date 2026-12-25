@@ -49,6 +49,21 @@
           ['idle', 'active', 'success', 'cancelled'].includes(t.status);
         if (!validTask) throw new Error(tr('errImportTask', { name: String(t?.name || t?.id || '?') }));
         if (t.kind === 'new') validateNew(t.config);
+        if (t.kind === 'existing' && (typeof t.instanceUuid !== 'string' || !t.instanceUuid.trim())) {
+          throw new Error(tr('errImportTask', { name: String(t?.name || t?.id || '?') }));
+        }
+        if (t.kind === 'clone') {
+          if (typeof t.sourceUuid !== 'string' || !t.sourceUuid.trim()) {
+            throw new Error(tr('errImportTask', { name: String(t?.name || t?.id || '?') }));
+          }
+          if (t.targetFilters) validateNew({ ...t.targetFilters, regions: [{ name: 'src', signs: ['src'] }], image: { uuid: 'source-instance' } });
+        }
+        if (t.targetRuns !== undefined && (!Number.isInteger(Number(t.targetRuns)) || Number(t.targetRuns) < 1 || Number(t.targetRuns) > 99)) {
+          throw new Error(tr('errImportTask', { name: String(t?.name || t?.id || '?') }));
+        }
+        if (t.completedRuns !== undefined && (!Number.isInteger(Number(t.completedRuns)) || Number(t.completedRuns) < 0)) {
+          throw new Error(tr('errImportTask', { name: String(t?.name || t?.id || '?') }));
+        }
         incomingTasks.push(clone(t));
       }
     }
@@ -57,7 +72,7 @@
     for (const task of incomingTasks) {
       const idx = state.tasks.findIndex(x => x.id === task.id);
       if (idx < 0) { state.tasks.push(task); added++; }
-      else if (state.tasks[idx].intent) { kept++; }
+      else if (active(state.tasks[idx]) || state.tasks[idx].intent) { kept++; }
       else { state.tasks[idx] = task; updated++; }
     }
     appendLog(state, now, tr('logConfigImported', { added, updated }), 'ok', 'sys', { added, updated, kept });

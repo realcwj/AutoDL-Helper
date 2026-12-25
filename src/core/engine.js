@@ -12,8 +12,17 @@
       if (quote) t.quote = quote;
       t.intent = null;
       t.simulated = simulated;
-      s.events.push({ id: t.id, taskName: t.name, instanceUuid, ...(simulated ? { simulated: true } : {}), createdAt: this.now(),
+      const eventId = uid();
+      s.events.push({ eventId, id: t.id, taskId: t.id, taskName: t.name, instanceUuid, ...(simulated ? { simulated: true } : {}), createdAt: this.now(),
         desktop: false, sound: false });
+      const deliveredCount = s.events.filter(e => e.desktop && e.sound).length;
+      if (deliveredCount > 50) {
+        let drop = deliveredCount - 50;
+        s.events = s.events.filter(e => {
+          if (drop > 0 && e.desktop && e.sound) { drop--; return false; }
+          return true;
+        });
+      }
       appendLog(s, this.now(), logText, kind, 'engine', { taskId: t.id, kind: t.kind, instanceUuid, simulated, doneRuns, targetRuns, ...(quote ? { quote } : {}) });
       if (doneRuns < targetRuns) {
         if (['new', 'clone'].includes(t.kind)) {
@@ -117,7 +126,11 @@
               if (!debug && !shutdownStates.has(source.status)) {
                 if (source.status === 'running' && (!t.lastAction || this.now() - t.lastAction.at >= 60_000)) {
                   if (!await this.patch(id, t => { t.lastAction = { type: 'off', at: this.now() }; return true; })) return;
-                  await this.api.powerOff(source.uuid, t.account);
+                  try { await this.api.powerOff(source.uuid, t.account); }
+                  catch (error) {
+                    if (error instanceof ApiError && error.uncertain === false) await this.patch(id, t => { t.lastAction = null; });
+                    throw error;
+                  }
                 }
                 await this.message(id, tr('msgWaitSourceOff')); return;
               }
@@ -131,9 +144,10 @@
             const memText = diag.memStats.minGb != null
               ? `${diag.memStats.minGb === diag.memStats.maxGb ? diag.memStats.minGb : `${diag.memStats.minGb}–${diag.memStats.maxGb}`} GB${diag.memStats.requiredGb ? ` / ≥${diag.memStats.requiredGb} GB` : ''}`
               : tr('logMachinesEmptyMem');
+            const sourceMachineId = t.kind === 'clone' ? rows.find(r => r.uuid === t.sourceUuid)?.machine_id : null;
             const machines = t.kind === 'clone' ? sortMachines(inventory.filter(m => {
               const c = cloneTargetConfig(t.config, m);
-              return c && m.machine_id !== rows.find(r => r.uuid === t.sourceUuid)?.machine_id && matchesMachine(m, c);
+              return c && m.machine_id !== sourceMachineId && matchesMachine(m, c);
             }), t.config) : sortMachines(inventory, t.config);
             if (this.api.onTrace) {
               this.api.onTrace({
@@ -200,7 +214,12 @@
           }
           if (t.lastAction?.type === 'retryClone' && this.now() - t.lastAction.at < 60_000) return;
           if (!await this.patch(id, t => { t.lastAction = { type: 'retryClone', at: this.now() }; return true; })) return;
-          await this.api.retryClone(row.uuid, t.account); await this.message(id, tr('msgRetryClone')); return;
+          try { await this.api.retryClone(row.uuid, t.account); }
+          catch (error) {
+            if (error instanceof ApiError && error.uncertain === false) await this.patch(id, t => { t.lastAction = null; });
+            throw error;
+          }
+          await this.patch(id, t => { t.errors = 0; t.message = tr('msgRetryClone'); }); return;
         }
         if (isGpuRunning(row)) {
           if (t.kind === 'clone' && !cloneDataReady(row)) {
@@ -217,7 +236,11 @@
             await this.message(id, tr('msgWaitNonGpuOff')); return;
           }
           if (!await this.patch(id, t => { t.lastAction = { type: 'off', at: this.now() }; return true; })) return;
-          await this.api.powerOff(row.uuid, t.account);
+          try { await this.api.powerOff(row.uuid, t.account); }
+          catch (error) {
+            if (error instanceof ApiError && error.uncertain === false) await this.patch(id, t => { t.lastAction = null; });
+            throw error;
+          }
           await this.message(id, tr('msgRequestedNonGpuOff'));
         } else if (shutdownStates.has(row.status)) {
           if (debug) {
@@ -241,7 +264,11 @@
           }
           if (t.lastAction?.type === 'init' && this.now() - t.lastAction.at < 60_000) return;
           if (!await this.patch(id, t => { t.lastAction = { type: 'init', at: this.now() }; return true; })) return;
-          await this.api.init(row.uuid, t.account);
+          try { await this.api.init(row.uuid, t.account); }
+          catch (error) {
+            if (error instanceof ApiError && error.uncertain === false) await this.patch(id, t => { t.lastAction = null; });
+            throw error;
+          }
           await this.message(id, tr('msgRetryInit'));
         } else await this.message(id, tr('msgWaitStatusChange', { status: row.status, mode: row.start_mode || tr('modeUnknown') }));
         await this.patch(id, t => { t.errors = 0; });

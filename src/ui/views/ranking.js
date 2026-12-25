@@ -291,7 +291,16 @@
       if (!it.listed) continue;
       const p = isMember ? it.minMemberHourlyYuan : it.minHourlyYuan;
       if (p != null && (!minItem || p < minItem.price)) {
-        minItem = { name: it.name, price: p, region: it.regions[0]?.regionName || '' };
+        let bestRegion = it.regions[0]?.regionName || '';
+        let bestRegPrice = Infinity;
+        for (const r of it.regions || []) {
+          const rp = isMember ? r.minMemberHourlyYuan : r.minHourlyYuan;
+          if (rp != null && rp < bestRegPrice) {
+            bestRegPrice = rp;
+            bestRegion = r.regionName;
+          }
+        }
+        minItem = { name: it.name, price: p, region: bestRegion };
       }
       if (it.vramGb > 0 && p > 0) {
         const ratio = it.vramGb / p;
@@ -476,11 +485,17 @@
       ...(item.realIdentity ? [el('div', { class: 'rank-dossier-head' }, el('span', {}, item.realIdentity))] : []),
       ...(metaPairs.length ? [el('div', { class: 'rank-dossier-meta' }, ...metaPairs.map(m => el('span', {}, m)))] : []),
       ...(item.info ? [el('div', { class: 'rank-dossier-note' }, item.info)] : [])) : null;
-    const validPrices = regions.map(r => (isMember ? r.minMemberHourlyYuan : r.minHourlyYuan)).filter(v => v != null);
+    const sortedRegions = [...regions].sort((a, b) => {
+      const pa = (isMember ? a.minMemberHourlyYuan : a.minHourlyYuan) ?? Infinity;
+      const pb = (isMember ? b.minMemberHourlyYuan : b.minHourlyYuan) ?? Infinity;
+      if (pa !== pb) return pa - pb;
+      return (b.idleGpus || 0) - (a.idleGpus || 0) || a.regionName.localeCompare(b.regionName);
+    });
+    const validPrices = sortedRegions.map(r => (isMember ? r.minMemberHourlyYuan : r.minHourlyYuan)).filter(v => v != null);
     const cheapest = validPrices.length > 1 ? Math.min(...validPrices) : null;
-    const regContent = !regions.length
+    const regContent = !sortedRegions.length
       ? el('div', { class: 'empty-state', style: 'padding:12px' }, tr('rankNoRegions'))
-      : el('div', { class: 'rank-reg-table' }, ...regions.map(reg => {
+      : el('div', { class: 'rank-reg-table' }, ...sortedRegions.map(reg => {
           const rMin = isMember ? reg.minMemberHourlyYuan : reg.minHourlyYuan;
           const isBest = cheapest != null && rMin != null && Math.abs(rMin - cheapest) < 0.001;
           const regStockCls = reg.idleGpus > 0 ? 'rank-stock-pill in-stock' : 'rank-stock-pill';
@@ -548,7 +563,8 @@
     rankSearchClear.setAttribute('aria-label', tr('logSearchClear'));
     const busyLoad = rankState.manifestLoading || rankState.marketLoading;
     rankRefreshBtn.disabled = busyLoad;
-    rankRefreshLabel.textContent = tr(busyLoad ? 'rankRefreshing' : 'rankRefresh');
+    rankRefreshBtn.classList.toggle('is-loading', busyLoad);
+    rankRefreshLabel.textContent = tr('rankRefresh');
     syncRankPriceSeg();
     renderRankingKpis();
     renderRankingFilters();

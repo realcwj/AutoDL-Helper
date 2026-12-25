@@ -169,7 +169,7 @@
       65%{opacity:.88}
       100%{opacity:0;transform:translate3d(18px,20px,0) scale(.16,.12);border-radius:160px}
     }
-    .panel-body{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;padding:110px 16px 14px;scroll-padding-top:110px;scrollbar-width:thin;scrollbar-color:var(--scroll-thumb) transparent}
+    .panel-body{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;scrollbar-gutter:stable;padding:110px 16px 14px;scroll-padding-top:110px;scrollbar-width:thin;scrollbar-color:var(--scroll-thumb) transparent}
     .panel-body::-webkit-scrollbar,.picks::-webkit-scrollbar,.driver-choices::-webkit-scrollbar{width:6px;height:6px}
     .panel-body::-webkit-scrollbar-thumb,.picks::-webkit-scrollbar-thumb,.driver-choices::-webkit-scrollbar-thumb{background:var(--scroll-thumb);border-radius:9999px}
     .panel-body::-webkit-scrollbar-thumb:hover,.picks::-webkit-scrollbar-thumb:hover,.driver-choices::-webkit-scrollbar-thumb:hover{background:var(--scroll-thumb-hover)}
@@ -443,15 +443,17 @@
     .rank-bar-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
     .rank-search{position:relative;flex:1 1 220px;min-width:0}
     .rank-search .bi{position:absolute;left:10px;top:50%;transform:translateY(-50%);color:var(--fg-subtle);pointer-events:none}
-    .rank-search input{padding:6px 28px 6px 30px;border-radius:9999px;font-size:12.5px}
+    .rank-search input{height:34px;padding:0 28px 0 30px;border-radius:9999px;font-size:12.5px}
     .rank-search-clear{position:absolute;right:5px;top:50%;transform:translateY(-50%);width:20px;height:20px;padding:0;border:0;border-radius:9999px;box-shadow:none;background:transparent;color:var(--fg-subtle);display:inline-flex;align-items:center;justify-content:center}
     .rank-search-clear:hover:not(:disabled){background:var(--neutral-bg);color:var(--fg-strong)}
-    .rank-price-seg{flex:0 0 132px;padding:3px}
+    .rank-price-seg{flex:0 0 132px;width:132px;min-width:132px;max-width:132px;height:34px;padding:3px;grid-template-columns:repeat(2,minmax(0,1fr))}
     .rank-price-seg .seg-thumb{top:3px;left:3px;height:calc(100% - 6px);width:calc((100% - 6px) / 2)}
-    .rank-price-seg button{padding:4px 6px;font-size:11.5px}
-    .rank-live-switch{margin:0;padding:0 4px;gap:7px;flex:none}
+    .rank-price-seg button{min-width:0;height:100%;padding:0 6px;font-size:11.5px;line-height:1}
+    .rank-live-switch{margin:0;padding:0 4px;gap:7px;flex:none;height:34px}
     .rank-live-switch .switch-text{font-size:12px;font-weight:550;white-space:nowrap}
-    .rank-refresh-btn{padding:5px 12px;font-size:12px;flex:none;white-space:nowrap}
+    .rank-refresh-btn{flex:0 0 82px;width:82px;height:34px;padding:0 10px;font-size:12px;justify-content:center;white-space:nowrap}
+    .rank-refresh-btn.is-loading .bi{animation:adlhSpin .8s linear infinite}
+    @keyframes adlhSpin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
     .rank-bar-sub{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
     .rank-filters{display:flex;align-items:center;gap:5px;flex-wrap:wrap;min-width:0}
     .rank-selects{display:flex;align-items:center;gap:6px;flex-wrap:wrap}

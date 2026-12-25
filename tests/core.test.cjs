@@ -1128,3 +1128,126 @@ test('extractSpecOptions 根据实时主机列表生成动态规格与价格可�
   assert.deepEqual(s2.memTotalsGb, [124, 180]);
   assert.deepEqual(s2.priceMillis, [1881, 1976]);
 });
+
+test('审计回归：事件唯一 ID、明确拒绝清冷却、健康状态一致、标签下档位过滤、导入保护运行任务与日志版本', async () => {
+  // 1. 多轮任务生成唯一 eventId，且已送达事件上限裁剪、删除任务按 taskId/id 清理
+  let roundIdx = 0;
+  const created = [];
+  const f = fixture([newTask('multi')], {
+    create: async task => {
+      const uuid = `u-round-${++roundIdx}`;
+      created.push({ uuid, name: task.marker, status: 'running', start_mode: 'gpu' });
+      return uuid;
+    },
+    instances: async () => created
+  });
+  await f.update(s => { s.tasks[0].targetRuns = 2; s.tasks[0].completedRuns = 0; });
+  await f.engine.tick(); // round 1 create
+  await f.engine.tick(); // round 1 success
+  f.advance(11000);
+  await f.engine.tick(); // round 2 create
+  await f.engine.tick(); // round 2 success
+  const evs = f.read().events;
+  assert.equal(evs.length, 2);
+  assert.ok(evs[0].eventId && evs[1].eventId && evs[0].eventId !== evs[1].eventId);
+  assert.equal(evs[0].taskId, 'multi');
+  await f.update(s => {
+    for (let i = 0; i < 60; i++) s.events.push({ eventId: `old-${i}`, id: 'other', taskId: 'other', desktop: true, sound: true });
+    s.events.push({ eventId: 'undelivered-keep', id: 'other2', taskId: 'other2', desktop: false, sound: false });
+  });
+  await f.update(s => {
+    const t = newTask('prune');
+    f.engine.finishRound(t, s, { instanceUuid: 'u-p', simulated: false, message: 'ok', logText: 'ok', kind: 'ok' });
+  });
+  assert.equal(f.read().events.filter(e => e.desktop && e.sound).length, 50);
+  assert.ok(f.read().events.some(e => e.eventId === 'undelivered-keep'));
+  await f.update(s => { removeTask(s, 'multi'); });
+  assert.equal(f.read().events.some(e => e.taskId === 'multi'), false);
+
+  // 2. 明确拒绝的 ApiError（uncertain: false）清除 powerOff / retryClone / init 的 lastAction 冷却
+  const rejectErr = new ApiError('denied', 'AuthorizeFailed', false);
+  const fOff = fixture([existing('non-gpu')], {
+    instances: async () => [{ uuid: 'non-gpu', status: 'running', start_mode: 'non_gpu' }],
+    powerOff: async () => { throw rejectErr; }
+  });
+  await fOff.engine.tick();
+  assert.equal(fOff.read().tasks[0].lastAction, null);
+
+  const fCloneOff = fixture([cloneTask()], {
+    instances: async () => [{ ...sourceRow(), status: 'running', start_mode: 'gpu' }],
+    powerOff: async () => { throw rejectErr; }
+  });
+  await fCloneOff.engine.tick();
+  assert.equal(fCloneOff.read().tasks[0].lastAction, null);
+
+  const fRetry = fixture([{ ...cloneTask(), instanceUuid: 'c1' }], {
+    instances: async () => [{ uuid: 'c1', status: 'created_clone_failed' }],
+    retryClone: async () => { throw rejectErr; }
+  });
+  await fRetry.engine.tick();
+  assert.equal(fRetry.read().tasks[0].lastAction, null);
+
+  const fInit = fixture([{ ...newTask('init-fail'), instanceUuid: 'n1' }], {
+    instances: async () => [{ uuid: 'n1', status: 'create_failed' }],
+    init: async () => { throw rejectErr; }
+  });
+  await fInit.engine.tick();
+  assert.equal(fInit.read().tasks[0].lastAction, null);
+
+  // 3. matchesMachine 与 diagnoseMachines 一致排除 health_status/heart_status 异常主机，且缺省 minExpandGb 不跳过 expandGb
+  const c = { ...config(), minExpandGb: undefined, expandGb: 200 };
+  const badHealth = machine({ machine_id: 'bh', health_status: 1 });
+  const badHeart = machine({ machine_id: 'bt', heart_status: 2 });
+  const smallDisk = machine({ machine_id: 'sd', max_data_disk_expand_size: 100 * GB });
+  const okHost = machine({ machine_id: 'ok', max_data_disk_expand_size: 300 * GB });
+  assert.deepEqual(sortMachines([badHealth, badHeart, smallDisk, okHost], c).map(m => m.machine_id), ['ok']);
+  const diag = diagnoseMachines([badHealth, badHeart, smallDisk, okHost], { ...config(), driver: undefined, image: undefined });
+  assert.equal(diag.skipped.unhealthy, 2);
+
+  // 4. Api.pages 与 Api.quote 对空 list / discount_list 安全降级
+  const safeApi = new Api(() => ({ token: 'tok', account: 'acc', appVersion: '1.0' }), async url => ({
+    ok: true, status: 200,
+    json: async () => url.includes('price/preview')
+      ? { code: 'Success', data: { discount_list: null, origin_price: 2000 } }
+      : { code: 'Success', data: { list: null, page_size: 90, result_total: 0 } }
+  }));
+  assert.deepEqual(await safeApi.instances('acc'), []);
+  assert.equal((await safeApi.quote({ ...newTask('q'), account: 'acc' }, machine())).gpuHourlyMilli, 2000);
+
+  // 5. aggregateMarketRanking 忽略 payg:false；filterRankingEntries 按 tag 同步裁剪地区档位与库存价格
+  const agg = aggregateMarketRanking({
+    regions: [{ region_sign: 'west-B', region_name: '西北B区', visible: 'all', used_for: 'all' }],
+    machines: [
+      { gpu_name: 'RTX 4090', region_name: '西北B区', region_sign: 'west-B', gpu_number: 8, gpu_idle_num: 3, on_line: 2, payg: false, machine_tag_info: ['高速NVMe'] },
+      { gpu_name: 'RTX 4090', region_name: '西北B区', region_sign: 'west-B', gpu_number: 8, gpu_idle_num: 0, on_line: 2, payg: true, payg_price: 2500, machine_tag_info: ['高速NVMe'], machine_sku_info: [{ type: 'payg', current_price: 2500 }] },
+      { gpu_name: 'RTX 4090', region_name: '西北B区', region_sign: 'west-B', gpu_number: 8, gpu_idle_num: 5, on_line: 2, payg: true, payg_price: 1500, machine_tag_info: [], machine_sku_info: [{ type: 'payg', current_price: 1500 }] }
+    ]
+  });
+  assert.equal(agg.items[0].idleGpus, 5);
+  const tagFiltered = filterRankingEntries(agg.items, { tag: '高速NVMe' });
+  assert.equal(tagFiltered.length, 1);
+  assert.equal(tagFiltered[0].idleGpus, 0);
+  assert.equal(tagFiltered[0].minHourlyYuan, 2.5);
+  assert.equal(tagFiltered[0].regions[0].tiers.length, 1);
+  assert.equal(extractPaygPricing({ payg: true, payg_price: 1800, machine_sku_info: [{ type: 'payg', current_price: 0 }] }).normalMilli, 1800);
+
+  // 6. applyImportedConfig 保护运行中任务，并拒绝缺少 uuid/sourceUuid 的任务
+  const impState = fresh();
+  impState.tasks.push({ ...existing('run1'), status: 'active', name: 'keep-me' });
+  const impRes = applyImportedConfig(impState, { tasks: [{ ...existing('run1'), status: 'idle', name: 'overwrite-attempt' }] });
+  assert.deepEqual(impRes, { added: 0, updated: 0, kept: 1 });
+  assert.equal(impState.tasks[0].name, 'keep-me');
+  assert.throws(() => applyImportedConfig(fresh(), { tasks: [{ id: 'x1', name: 'bad-ex', account: 'a', kind: 'existing', status: 'idle' }] }));
+  assert.throws(() => applyImportedConfig(fresh(), { tasks: [{ id: 'x2', name: 'bad-cl', account: 'a', kind: 'clone', status: 'idle' }] }));
+
+  // 7. cancelled 任务重新运行清空 errors 与 lastAction；日志导出包含 scriptVersion/channel/buildSha
+  const stCancel = fresh();
+  stCancel.tasks.push({ ...existing('c-task'), status: 'cancelled', errors: 4, lastAction: { type: 'on', at: 1 } });
+  startTask(stCancel, 'c-task');
+  assert.equal(stCancel.tasks[0].errors, 0);
+  assert.equal(stCancel.tasks[0].lastAction, undefined);
+  const logPkg = buildLogExportData(stCancel, {});
+  assert.equal(logPkg.scriptVersion, SCRIPT_VERSION);
+  assert.equal(logPkg.channel, CHANNEL);
+  assert.ok('buildSha' in logPkg);
+});

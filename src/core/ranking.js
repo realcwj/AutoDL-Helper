@@ -74,7 +74,7 @@
     const levels = Array.isArray(paygSku?.level_config) ? paygSku.level_config : [];
     const normalLevel = levels.find(l => l && l.level_name === 'normal_user');
     const memberLevel = levels.find(l => l && l.level_name === 'member_user');
-    const fallbackMilli = Number(paygSku?.current_price ?? machine.payg_price);
+    const fallbackMilli = Number(paygSku?.current_price || machine.payg_price);
     const normalRaw = Number(normalLevel?.discounted_price ?? fallbackMilli);
     if (!Number.isFinite(normalRaw) || normalRaw <= 0) return null;
     const memberRaw = Number(memberLevel?.discounted_price ?? normalRaw);
@@ -192,7 +192,7 @@
       for (const item of manifest.items) ensureBucket(item.id, item, false);
     }
     for (const m of Array.isArray(machines) ? machines : []) {
-      if (!m || typeof m !== 'object') continue;
+      if (!m || typeof m !== 'object' || m.payg === false) continue;
       const rawName = String(m.gpu_name || '').trim();
       if (!rawName) continue;
       const resolved = manifest ? manifest.resolve(rawName) : null;
@@ -435,7 +435,30 @@
         : (item.regions || []);
       if (region && region !== 'all' && !matchedRegions.length) continue;
       const scopedRegions = tag && tag !== 'all'
-        ? matchedRegions.filter(r => (r.tags || []).includes(tag) || (r.tiers || []).some(t => (t.tags || []).includes(tag)))
+        ? matchedRegions.map(r => {
+          const tiers = (r.tiers || []).filter(t => (t.tags || []).includes(tag));
+          if (!tiers.length) return null;
+          let rMinN = Infinity, rMaxN = 0, rMinM = Infinity, rMaxM = 0;
+          let idle = 0, total = 0;
+          for (const t of tiers) {
+            idle += t.idleGpus || 0;
+            total += t.totalGpus || 0;
+            if (t.hourlyYuan < rMinN) rMinN = t.hourlyYuan;
+            if (t.hourlyYuan > rMaxN) rMaxN = t.hourlyYuan;
+            if (t.memberHourlyYuan < rMinM) rMinM = t.memberHourlyYuan;
+            if (t.memberHourlyYuan > rMaxM) rMaxM = t.memberHourlyYuan;
+          }
+          return {
+            ...r,
+            idleGpus: idle,
+            totalGpus: total,
+            minHourlyYuan: rMinN < Infinity ? rMinN : null,
+            maxHourlyYuan: rMaxN > 0 ? rMaxN : null,
+            minMemberHourlyYuan: rMinM < Infinity ? rMinM : null,
+            maxMemberHourlyYuan: rMaxM > 0 ? rMaxM : null,
+            tiers
+          };
+        }).filter(Boolean)
         : matchedRegions;
       if (tag && tag !== 'all' && !scopedRegions.length) continue;
       const scopedIdle = region === 'all' && tag === 'all'

@@ -80,6 +80,7 @@
     syncDebugMockUi();
     await update(s => {
       s.settings = { intervalSeconds: n, sound: sound.checked, desktop: desktop.checked, language: nextLang, theme: nextTheme, debugMode: nextDebug, debugMockStock: nextMockStock };
+      if (s.nextCycleAt) s.nextCycleAt = Math.min(s.nextCycleAt, Date.now() + n * 1000);
       appendLog(s, Date.now(), tr('logSettingsUpdated'), nextDebug ? 'warn' : 'neutral', 'sys', s.settings);
     });
     applyTheme(nextTheme);
@@ -357,7 +358,7 @@
       const data = await fetchRemoteJson(VERSION_JSON_URL);
       const parsed = parseVersionManifest(data, { channel: CHANNEL, version: VERSION, scriptVersion: SCRIPT_VERSION, buildSha: BUILD_SHA });
       if (parsed.status === 'error') {
-        setVersionUpdateIndicator('');
+        if (!silent || !lastUpdateCheck?.hasUpdate) setVersionUpdateIndicator('');
         if (!silent) {
           lastUpdateCheck = parsed;
           notice(tr('updateCheckFailed'), 'warn');
@@ -386,7 +387,7 @@
         }
       }
     } catch {
-      setVersionUpdateIndicator('');
+      if (!silent || !lastUpdateCheck?.hasUpdate) setVersionUpdateIndicator('');
       if (!silent) {
         lastUpdateCheck = { status: 'error', hasUpdate: false };
         notice(tr('updateCheckFailed'), 'warn');
