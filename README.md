@@ -2,7 +2,7 @@
 
 **简体中文** | [English](README.en.md)
 
-![Version](https://img.shields.io/badge/version-1.0.0-2563eb)
+![Version](https://img.shields.io/badge/version-1.1.0-2563eb)
 
 **AutoDL 助手**是面向 [AutoDL](https://www.autodl.com/) 普通容器实例的 Tampermonkey 脚本，提供多实例抢开机、按条件抢新实例、实例克隆、刷新恢复、中英文界面以及桌面/声音通知。界面采用固定展开尺寸、自适应系统浅色/深色模式的真实液态玻璃（SVG SDF 边缘折射与 RGB 色散）悬浮面板，内联 Bootstrap Icons 图标并在不支持 SVG `backdrop-filter` 的浏览器中自动回退为毛玻璃效果。
 
@@ -10,7 +10,7 @@
 
 1. 在 Chrome / Edge 安装 [Tampermonkey](https://www.tampermonkey.net/)。
 2. 点击 [安装稳定版（latest）](https://github.com/realcwj/AutoDL-Helper/releases/download/latest/autodl-helper.user.js)，在油猴页面确认安装（脚本已配置 `@updateURL` / `@downloadURL` 指向对应通道，支持自动检查更新）。
-   - 如需体验每次 `main` 提交自动构建的预览版，也可安装 [Alpha 预览版（alpha）](https://github.com/realcwj/AutoDL-Helper/releases/download/alpha/autodl-helper.user.js)（其更新地址独立指向 `alpha` 通道，面板顶部带 `alpha` 气泡标识）。
+   - 如需体验每次 `main` 提交自动构建的预览版，也可安装 [Alpha 预览版（alpha）](https://github.com/realcwj/AutoDL-Helper/releases/download/alpha/autodl-helper.user.js)（其更新地址独立指向 `alpha` 通道，面板顶部显示完整预览版本号如 `1.1.1-alpha.1`）。
 3. 登录 [AutoDL 控制台](https://www.autodl.com/console/instance/list)，刷新页面，点击右下角圆形悬浮球打开控制面板。
 
 如果第二步只显示源码：复制全部代码 → 油猴管理面板 → 添加新脚本 → 替换代码 → **Ctrl+S**。已有旧版时直接编辑原条目更新。
@@ -35,6 +35,7 @@
 - **通知**：在 **参数配置 → 通知** 中可开关 **提示音** 与 **浏览器桌面通知**（默认开启桌面通知），点击 **测试通知** 可验证提醒并解锁提示音。面板展开时通知以浮层展示后自动飞入 **运行日志** 页签；面板折叠时在右下角悬浮球上方以气泡展示，所有通知均同步写入 **运行日志**。
 - **调试模式**：在 **参数配置 → 调试模式** 中开启后，跳过开关机、下单、克隆与重试操作并模拟成功汇报；同时可开启 **模拟有库存**，直接跳过缺货与报价等待以便联调。
 - **配置管理**：所有设置修改后自动保存；可在 **参数配置 → 配置管理** 中导出或导入 JSON 格式的设置与全部任务数据（含待启动/已暂停/已完成状态，不含登录凭证），或一键重置配置恢复默认（不影响已创建的云端实例与登录状态）。
+- **版本与更新**：点击面板顶栏的版本气泡可跳转至 **参数配置 → 版本与更新**；支持通过各通道 Release 的 `version.json` 清单在线检测更新并直接展开更新记录，或快捷切换稳定版 / 测试版与打开 GitHub Releases（`GM_xmlhttpRequest` 与 `@connect` 仅用于只读拉取 GitHub Release 上的 `version.json`）。
 - 请保持浏览器运行且电脑不休眠；刷新页面后任务会自动恢复。
 
 点击运行即授权自动操作并按 AutoDL 平台规则计费。抢到后实例仍会持续计费；取消任务不会关闭或释放已经创建的实例。
@@ -50,7 +51,7 @@ npm run check        # 构建并校验语法
 npm test             # 构建并运行 tests/core.test.cjs 单元测试
 ```
 
-推送到 `main` 分支后，GitHub Actions（`.github/workflows/release.yml`）会自动构建并发布：版本号递增时按 `latest` → `alpha` → `{版本号}` 顺序发布正式版与更新通道；版本号未变时仅原地更新 `alpha` 预览版。
+推送到 `main` 分支后，GitHub Actions（`.github/workflows/release.yml`）会自动构建并发布：版本号递增时按 `{版本号}` → `alpha`（含 `version.json`）→ `latest`（含 `version.json`）顺序发布，使 GitHub Releases 页面保持 `latest` → `alpha` → 最新正式版顺序；版本号未变时仅原地更新 `alpha` 与 `alpha/version.json`。`latest/version.json` 仅维护正式版记录，`alpha/version.json` 仅维护测试版记录。
 
 ## 问题反馈
 

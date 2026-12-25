@@ -904,12 +904,12 @@ test('version.json 清单检测区分正式/测试通道并返回待更新记录
       sha: 'def5678',
       downloadUrl: 'https://github.com/realcwj/AutoDL-Helper/releases/download/latest/autodl-helper.user.js',
       releaseUrl: 'https://github.com/realcwj/AutoDL-Helper/releases/tag/1.2.0',
-      changes: [{ sha: 'def5678', zh: '新增功能 B', en: 'Add feature B', url: 'https://github.com/realcwj/AutoDL-Helper/commit/def5678' }]
+      changes: [{ sha: 'def5678', message: 'Add feature B', url: 'https://github.com/realcwj/AutoDL-Helper/commit/def5678' }]
     },
     versions: [
-      { version: '1.2.0', date: '2026-12-26', sha: 'def5678', changes: [{ sha: 'def5678', zh: '新增功能 B', en: 'Add feature B' }] },
-      { version: '1.1.0', date: '2026-12-25', sha: 'aaa1111', changes: [{ sha: 'aaa1111', zh: '修复问题 A', en: 'Fix issue A' }] },
-      { version: '1.0.0', date: '2026-12-24', sha: 'f79fbb0', changes: [{ sha: 'f79fbb0', zh: '初始发布', en: 'Initial release' }] }
+      { version: '1.2.0', date: '2026-12-26', sha: 'def5678', changes: [{ sha: 'def5678', message: 'Add feature B' }] },
+      { version: '1.1.0', date: '2026-12-25', sha: 'aaa1111', changes: [{ sha: 'aaa1111', message: 'Fix issue A' }] },
+      { version: '1.0.0', date: '2026-12-24', sha: 'f79fbb0', changes: [{ sha: 'f79fbb0', message: 'Initial release' }] }
     ]
   };
   const sUp = parseVersionManifest(stableManifest, { channel: 'stable', version: '1.2.0' });
@@ -923,6 +923,7 @@ test('version.json 清单检测区分正式/测试通道并返回待更新记录
   assert.equal(sNew.hasUpdate, true);
   assert.equal(sNew.remoteVersion, '1.2.0');
   assert.deepEqual(sNew.pendingVersions.map(v => v.version), ['1.2.0', '1.1.0']);
+  assert.equal(sNew.pendingVersions[0].changes[0].message, 'Add feature B');
 
   const alphaManifest = {
     schemaVersion: 1,
@@ -933,11 +934,11 @@ test('version.json 清单检测区分正式/测试通道并返回待更新记录
       sha: 'abc1234',
       downloadUrl: 'https://github.com/realcwj/AutoDL-Helper/releases/download/alpha/autodl-helper.user.js',
       releaseUrl: 'https://github.com/realcwj/AutoDL-Helper/releases/tag/alpha',
-      changes: [{ sha: 'abc1234', zh: '优化界面', en: 'Polish UI' }]
+      changes: [{ sha: 'abc1234', message: 'Polish UI' }]
     },
     versions: [
-      { version: '1.2.1-alpha.4', date: '2026-12-26', sha: 'abc1234', changes: [{ sha: 'abc1234', zh: '优化界面', en: 'Polish UI' }] },
-      { version: '1.2.1-alpha.3', date: '2026-12-25', sha: 'bbb2222', changes: [{ sha: 'bbb2222', zh: '重构', en: 'Refactor' }] }
+      { version: '1.2.1-alpha.4', date: '2026-12-26', sha: 'abc1234', changes: [{ sha: 'abc1234', message: 'Polish UI' }] },
+      { version: '1.2.1-alpha.3', date: '2026-12-25', sha: 'bbb2222', changes: [{ sha: 'bbb2222', message: 'Refactor' }] }
     ]
   };
   const aSame = parseVersionManifest(alphaManifest, { channel: 'alpha', version: '1.2.0', scriptVersion: '1.2.1-alpha.4', buildSha: 'abc1234' });

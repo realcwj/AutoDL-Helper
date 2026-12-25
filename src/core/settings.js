@@ -99,11 +99,10 @@
       if (!item || typeof item !== 'object' || typeof item.version !== 'string' || !item.version.trim()) return null;
       const rawChanges = Array.isArray(item.changes) ? item.changes : [];
       const changes = rawChanges
-        .filter(c => c && typeof c === 'object' && (c.zh || c.en))
+        .filter(c => c && typeof c === 'object' && (c.message || c.en || c.zh))
         .map(c => ({
           sha: String(c.sha || '').trim().slice(0, 7),
-          zh: String(c.zh || c.en || '').trim(),
-          en: String(c.en || c.zh || '').trim(),
+          message: String(c.message || c.en || c.zh || '').trim(),
           url: String(c.url || '').trim()
         }));
       return {

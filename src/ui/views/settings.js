@@ -116,7 +116,6 @@
     el('div', { class: 'config-io-head' }, el('h3', { class: 'section-title' }, biIcon('sliders2', 14), configIOTitle), configIODesc),
     el('div', { class: 'config-io-actions' }, exportBtn, importBtn, resetBtn, importInput));
   const versionTitle = el('span'); bindText(versionTitle, 'secVersion');
-  const versionDesc = el('p', { class: 'muted' }); bindText(versionDesc, 'descVersion');
   const versionBadge = el('span', { class: isAlphaChannel ? 'version-badge alpha' : 'version-badge' }, displayVersionText);
   const channelLabel = el('span', { class: 'version-sha' });
   bindLang(() => {
@@ -124,28 +123,14 @@
       ? (BUILD_SHA ? `${tr('lblBuildCommit')} ${BUILD_SHA}` : tr('channelAlpha'))
       : tr('channelStable');
   });
-  const versionStatus = el('div', { class: 'version-status', hidden: true });
+  const versionStatus = el('span', { class: 'version-status', hidden: true });
   const versionChangelog = el('div', { class: 'version-changelog', hidden: true });
   let lastUpdateCheck = null;
   let checkingUpdate = false;
-  let changelogExpanded = false;
   let highlightTimer = null;
   const checkUpdateBtnLabel = el('span');
   const checkUpdateBtn = el('button', { type: 'button', class: 'btn-with-icon', onclick: () => void runUpdateCheck() },
-    biIcon('repeat', 13), checkUpdateBtnLabel);
-  const changelogBtnLabel = el('span');
-  const changelogBtn = el('button', {
-    type: 'button',
-    class: 'btn-with-icon',
-    hidden: true,
-    onclick: () => {
-      changelogExpanded = !changelogExpanded;
-      renderUpdateState();
-      if (changelogExpanded) {
-        requestAnimationFrame(() => versionCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' }));
-      }
-    }
-  }, biIcon('journalText', 13), changelogBtnLabel);
+    biIcon('repeat', 12), checkUpdateBtnLabel);
   const openUpdateLinkLabel = el('span'); bindText(openUpdateLinkLabel, 'btnOpenUpdate');
   const openUpdateLink = el('a', {
     class: 'version-link-btn primary',
@@ -153,61 +138,61 @@
     target: '_blank',
     rel: 'noopener noreferrer',
     hidden: true
-  }, biIcon('download', 13), openUpdateLinkLabel);
+  }, biIcon('download', 12), openUpdateLinkLabel);
   const switchChannelLabel = el('span'); bindText(switchChannelLabel, isAlphaChannel ? 'btnSwitchToStable' : 'btnSwitchToAlpha');
   const switchChannelLink = el('a', {
-    class: 'version-link-btn',
+    class: 'version-top-link',
     href: isAlphaChannel ? STABLE_DOWNLOAD_URL : ALPHA_DOWNLOAD_URL,
     target: '_blank',
     rel: 'noopener noreferrer'
-  }, biIcon('tag', 13), switchChannelLabel);
+  }, biIcon('tag', 11), switchChannelLabel);
   const releasesLinkLabel = el('span'); bindText(releasesLinkLabel, 'btnViewReleases');
   const releasesLink = el('a', {
-    class: 'version-link-btn',
+    class: 'version-top-link',
     href: RELEASES_URL,
     target: '_blank',
     rel: 'noopener noreferrer'
-  }, biIcon('external', 12), releasesLinkLabel);
+  }, biIcon('external', 11), releasesLinkLabel);
   function renderChangelogEntries() {
     versionChangelog.innerHTML = '';
     const entries = lastUpdateCheck?.hasUpdate
       ? lastUpdateCheck.pendingVersions
       : (lastUpdateCheck?.versions || []);
-    if (!changelogExpanded || !entries.length) {
+    if (!entries.length) {
       versionChangelog.hidden = true;
       return;
     }
     versionChangelog.hidden = false;
-    versionChangelog.append(el('div', { class: 'version-changelog-title' },
-      tr(lastUpdateCheck?.hasUpdate ? 'changelogPendingTitle' : 'changelogHistoryTitle')));
+    versionChangelog.append(el('div', { class: 'version-changelog-head' },
+      el('div', { class: 'version-changelog-title' },
+        tr(lastUpdateCheck?.hasUpdate ? 'changelogPendingTitle' : 'changelogHistoryTitle'),
+        el('span', { class: 'version-changelog-cnt' }, String(entries.length)))));
     for (const item of entries) {
-      const listEl = el('ul', { class: 'version-log-list' });
+      const rowsEl = el('div', { class: 'version-log-rows' });
       const changes = Array.isArray(item.changes) ? item.changes : [];
       if (!changes.length) {
-        listEl.append(el('li', {}, tr('changelogEmpty')));
+        rowsEl.append(el('div', { class: 'version-log-row' }, el('span', { class: 'version-log-msg' }, tr('changelogEmpty'))));
       } else {
         for (const c of changes) {
-          const text = currentLang === 'en' ? (c.en || c.zh) : (c.zh || c.en);
-          const li = el('li', {}, text);
+          const row = el('div', { class: 'version-log-row' }, el('span', { class: 'version-log-msg' }, c.message));
           if (c.sha && c.url) {
-            li.append(el('a', { href: c.url, target: '_blank', rel: 'noopener noreferrer' }, c.sha));
+            row.append(el('a', { class: 'version-log-sha', href: c.url, target: '_blank', rel: 'noopener noreferrer' }, c.sha));
           }
-          listEl.append(li);
+          rowsEl.append(row);
         }
       }
+      const metaGroup = el('div', { class: 'version-log-meta-group' },
+        item.date ? el('span', { class: 'version-log-date' }, item.date) : null,
+        item.sha ? el('a', { class: 'version-sha', href: item.releaseUrl || RELEASES_URL, target: '_blank', rel: 'noopener noreferrer' }, item.sha) : null);
       const head = el('div', { class: 'version-log-head' },
         el('span', { class: 'version-log-ver' }, isAlphaChannel ? item.version : `v${item.version}`),
-        item.date ? el('span', { class: 'version-log-meta' }, item.date) : null,
-        item.sha ? el('span', { class: 'version-sha' }, item.sha) : null);
-      versionChangelog.append(el('div', { class: 'version-log-item' }, head, listEl));
+        metaGroup);
+      versionChangelog.append(el('div', { class: 'version-log-item' }, head, rowsEl));
     }
   }
   function renderUpdateState() {
     checkUpdateBtn.disabled = checkingUpdate;
     checkUpdateBtnLabel.textContent = tr(checkingUpdate ? 'btnCheckingUpdate' : 'btnCheckUpdate');
-    const hasLogEntries = Boolean(lastUpdateCheck && lastUpdateCheck.status !== 'error' && (lastUpdateCheck.versions?.length || lastUpdateCheck.pendingVersions?.length));
-    changelogBtn.hidden = !hasLogEntries;
-    changelogBtnLabel.textContent = tr(changelogExpanded ? 'btnHideChangelog' : 'btnChangelog');
     if (!lastUpdateCheck) {
       versionStatus.hidden = true;
       openUpdateLink.hidden = true;
@@ -218,25 +203,22 @@
     versionStatus.className = 'version-status';
     if (lastUpdateCheck.status === 'error') {
       versionStatus.classList.add('tone-warn');
-      versionStatus.textContent = tr('updateCheckFailed');
+      versionStatus.textContent = tr('updateStatusFailed');
       openUpdateLink.hidden = true;
       versionChangelog.hidden = true;
       return;
     }
     if (lastUpdateCheck.hasUpdate) {
       versionStatus.classList.add('tone-blue');
-      versionStatus.textContent = isAlphaChannel
-        ? tr('updateAvailableAlpha', { version: lastUpdateCheck.remoteVersion, sha: lastUpdateCheck.remoteSha })
-        : tr('updateAvailableStable', { version: lastUpdateCheck.remoteVersion });
+      const nextVer = isAlphaChannel ? lastUpdateCheck.remoteVersion : `v${lastUpdateCheck.remoteVersion}`;
+      versionStatus.textContent = tr('updateStatusAvailable', { version: nextVer });
       openUpdateLink.href = lastUpdateCheck.url;
       openUpdateLink.hidden = false;
       renderChangelogEntries();
       return;
     }
     versionStatus.classList.add('tone-ok');
-    versionStatus.textContent = isAlphaChannel
-      ? tr('updateUpToDateAlpha', { version: lastUpdateCheck.remoteVersion })
-      : tr('updateUpToDateStable', { version: lastUpdateCheck.remoteVersion });
+    versionStatus.textContent = tr('updateStatusUpToDate');
     openUpdateLink.hidden = true;
     renderChangelogEntries();
   }
@@ -249,41 +231,35 @@
       const data = await fetchRemoteJson(VERSION_JSON_URL);
       lastUpdateCheck = parseVersionManifest(data, { channel: CHANNEL, version: VERSION, scriptVersion: SCRIPT_VERSION, buildSha: BUILD_SHA });
       if (lastUpdateCheck.status === 'error') {
-        changelogExpanded = false;
         notice(tr('updateCheckFailed'), 'warn');
       } else if (lastUpdateCheck.hasUpdate) {
-        changelogExpanded = true;
         notice(isAlphaChannel
           ? tr('updateAvailableAlpha', { version: lastUpdateCheck.remoteVersion, sha: lastUpdateCheck.remoteSha })
           : tr('updateAvailableStable', { version: lastUpdateCheck.remoteVersion }), 'neutral');
       } else {
-        changelogExpanded = false;
         notice(isAlphaChannel
           ? tr('updateUpToDateAlpha', { version: lastUpdateCheck.remoteVersion })
           : tr('updateUpToDateStable', { version: lastUpdateCheck.remoteVersion }), 'ok');
       }
     } catch {
       lastUpdateCheck = { status: 'error', hasUpdate: false };
-      changelogExpanded = false;
       notice(tr('updateCheckFailed'), 'warn');
     } finally {
       checkingUpdate = false;
       renderUpdateState();
-      if (changelogExpanded || lastUpdateCheck?.status === 'error') {
+      if (lastUpdateCheck) {
         requestAnimationFrame(() => versionCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' }));
       }
     }
   }
   bindLang(renderUpdateState);
   const versionCard = el('section', { class: 'section version-card', id: 'adlh-version-section' },
-    el('div', { class: 'version-card-head' },
-      el('div', { class: 'version-title-row' },
-        el('h3', { class: 'section-title' }, biIcon('patchCheck', 14), versionTitle),
-        versionBadge,
-        channelLabel,
-        versionStatus),
-      versionDesc),
-    el('div', { class: 'version-card-actions' }, checkUpdateBtn, changelogBtn, openUpdateLink, switchChannelLink, releasesLink),
+    el('div', { class: 'version-top' },
+      el('h3', { class: 'section-title' }, biIcon('patchCheck', 14), versionTitle),
+      el('div', { class: 'version-top-links' }, switchChannelLink, releasesLink)),
+    el('div', { class: 'version-summary' },
+      el('div', { class: 'version-meta' }, versionBadge, channelLabel, versionStatus),
+      el('div', { class: 'version-summary-actions' }, checkUpdateBtn, openUpdateLink)),
     versionChangelog);
   focusVersionSection = () => {
     clearTimeout(highlightTimer);

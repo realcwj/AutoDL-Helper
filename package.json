@@ -1,6 +1,6 @@
 {
   "name": "autodl-helper",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
   "description": "多实例抢开机、多任务抢新实例、实例克隆、刷新恢复与桌面/声音通知",

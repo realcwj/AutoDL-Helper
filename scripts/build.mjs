@@ -93,12 +93,29 @@ function buildHeader(pkg, meta) {
   return lines.join('\n');
 }
 
-function main() {
+async function readNextRemoteAlphaSeq(repo) {
+  const url = `https://github.com/${repo}/releases/download/alpha/version.json?t=${Date.now()}`;
+  try {
+    const res = await fetch(url, { signal: AbortSignal.timeout(4000) });
+    if (!res.ok) return '';
+    const data = await res.json();
+    const ver = String(data?.latest?.version || '').trim();
+    const m = ver.match(/^\d+\.\d+\.\d+-alpha\.(\d+)$/i);
+    return m ? String(Number(m[1]) + 1) : '';
+  } catch {
+    return '';
+  }
+}
+
+async function main() {
   const opts = parseArgs(process.argv.slice(2));
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
   const git = readGitInfo();
   const appVersion = String(pkg.version).trim();
-  const alphaSeq = String(opts.alphaSeq || process.env.GITHUB_RUN_NUMBER || git.count).trim();
+  const remoteAlphaSeq = opts.channel === 'alpha' && !opts.alphaSeq && !process.env.GITHUB_RUN_NUMBER
+    ? await readNextRemoteAlphaSeq(pkg.userscript.repo)
+    : '';
+  const alphaSeq = String(opts.alphaSeq || process.env.GITHUB_RUN_NUMBER || remoteAlphaSeq || git.count).trim();
   const buildSha = String(opts.sha || git.sha).trim();
   const scriptVersion = opts.channel === 'alpha' ? `${nextPatch(appVersion)}-alpha.${alphaSeq}` : appVersion;
   const repoUrl = `https://github.com/${pkg.userscript.repo}`;
@@ -136,4 +153,7 @@ function main() {
   console.log(`Built ${path.relative(ROOT, outPath)} (channel=${opts.channel}, version=${scriptVersion}, sha=${buildSha || 'n/a'})`);
 }
 
-main();
+main().catch(err => {
+  console.error(err);
+  process.exit(1);
+});

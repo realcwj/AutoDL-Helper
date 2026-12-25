@@ -82,18 +82,13 @@ function main() {
 
   const commits = opts.from === 'NONE' ? [] : collectCommits(opts.from, opts.to, repoUrl);
   const changelogLines = commits.length
-    ? commits.flatMap(c => [
-      `- ${c.subject} ([\`${c.sha}\`](${c.url}))`,
-      `  ${c.subject} ([\`${c.sha}\`](${c.url}))`
-    ])
+    ? commits.map(c => `- ${c.subject} ([\`${c.sha}\`](${c.url}))`)
     : opts.channel === 'alpha'
       ? [
-        '- 暂无领先于 `latest` 的未发布提交，当前构建与最新稳定版保持一致。',
-        '  No unreleased changes ahead of `latest`; this build matches the latest stable release.'
+        '- No unreleased changes ahead of `latest`; this build matches the latest stable release.'
       ]
       : [
-        `- 初始正式版本 \`${pkg.version}\` 发布，包含全部核心抢卡、实例克隆、个人信息、诊断日志与双语液态玻璃界面功能。`,
-        `  Initial stable release \`${pkg.version}\` including GPU monitoring, cloning, Profile, diagnostic logs, and bilingual Liquid Glass UI.`
+        `- Initial stable release \`${pkg.version}\`.`
       ];
 
   const md = [

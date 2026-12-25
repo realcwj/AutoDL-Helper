@@ -76,23 +76,21 @@ function collectChanges(fromRef, toRef, repoUrl, channel, version, sha) {
     if (raw) {
       return raw.split('\n').filter(Boolean).map(line => {
         const [cSha, ...rest] = line.split('\x1f');
-        const subject = rest.join(' ').trim();
-        return { sha: cSha, zh: subject, en: subject, url: `${repoUrl}/commit/${cSha}` };
+        const message = rest.join(' ').trim();
+        return { sha: cSha, message, url: `${repoUrl}/commit/${cSha}` };
       });
     }
   }
   if (channel === 'alpha') {
     return [{
       sha,
-      zh: '暂无领先于 latest 的未发布提交，当前构建与最新稳定版保持一致。',
-      en: 'No unreleased changes ahead of latest; this build matches the latest stable release.',
+      message: 'No unreleased changes ahead of latest; this build matches the latest stable release.',
       url: sha ? `${repoUrl}/commit/${sha}` : `${repoUrl}/releases/tag/alpha`
     }];
   }
   return [{
     sha,
-    zh: `初始正式版本 ${version} 发布，包含全部核心抢卡、实例克隆、个人信息、诊断日志与双语液态玻璃界面功能。`,
-    en: `Initial stable release ${version} including GPU monitoring, cloning, Profile, diagnostic logs, and bilingual Liquid Glass UI.`,
+    message: `Initial stable release ${version}.`,
     url: sha ? `${repoUrl}/commit/${sha}` : `${repoUrl}/releases/tag/${version}`
   }];
 }
