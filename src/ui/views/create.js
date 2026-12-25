@@ -231,20 +231,82 @@
   const taskName = input('text', '');
   bindLang(() => { taskName.placeholder = tr('phTaskName'); });
   taskName.addEventListener('input', () => { taskNameCustom = Boolean(taskName.value.trim()); });
-  const gpuCount = input('number', 1, { min: 1, step: 1 });
-  gpuCount.addEventListener('input', () => syncAutoTaskName());
-  gpuCount.addEventListener('change', () => syncAutoTaskName());
-  syncAutoTaskName = () => {
-    if (taskNameCustom) return;
-    taskName.value = autoTaskName(gpuPicker.get(), Number(gpuCount.value) || 1, regionPicker.get());
-  };
-  const minMemory = input('number', 0, { min: 0, step: 'any' });
-  const minCpu = input('number', 0, { min: 0, step: 'any' });
-  const minCpuPerGpu = input('number', 0, { min: 0, step: 'any' });
-  const minGpuPrice = input('number', 0, { min: 0, step: '0.001' });
-  const maxGpuPrice = input('number', 0, { min: 0, step: '0.001' });
+  const gpuCount = el('select', {});
+  gpuCount.replaceChildren(el('option', { value: '1' }, tr('optGpuCountUnit', { n: 1 })));
+  gpuCount.value = '1';
+  const minMemory = el('select', {});
+  const minCpu = el('select', {});
+  const minCpuPerGpu = el('select', {});
+  const minGpuPrice = el('select', {});
+  const maxGpuPrice = el('select', {});
   const minExpand = input('number', 0, { min: 0, step: 1 });
   const expand = input('number', 0, { min: 0, step: 1 });
+  let specHostRows = [], specLoaded = false, specLoading = false;
+  const formatPriceMilliOpt = milli => `¥${(milli / 1000).toFixed(milli % 10 === 0 ? 2 : 3)}/h`;
+  const currentCreatePriceMode = () => {
+    const s = session();
+    const isLoggedIn = Boolean(s.token && s.account && profileState.loggedIn && profileState.account === s.account);
+    return defaultPriceModeFromProfile(isLoggedIn, profileState.member);
+  };
+  const diskMaxHint = el('span', { class: 'muted', hidden: true });
+  const memFormulaHint = el('span', { class: 'muted' }); bindText(memFormulaHint, 'hintMemFormula');
+  const priceFormulaHint = el('span', { class: 'muted' });
+  const updatePriceFormulaHint = () => {
+    priceFormulaHint.textContent = tr('hintPriceFormula', { mode: tr(currentCreatePriceMode() === 'member' ? 'rankPriceMember' : 'rankPriceNormal') });
+  };
+  bindLang(updatePriceFormulaHint);
+  const fillSelectOptions = (sel, values, formatFn, keepPrev = true) => {
+    const prev = keepPrev ? sel.value : '0';
+    const anyLabel = specLoading ? tr('optSpecLoading') : tr('optAnyValue');
+    sel.replaceChildren(
+      el('option', { value: '0' }, anyLabel),
+      ...values.map(v => el('option', { value: String(v) }, formatFn(v)))
+    );
+    if (prev && prev !== '0' && values.some(v => String(v) === prev)) sel.value = prev;
+    else sel.value = '0';
+  };
+  syncCreateSpecOptions = () => {
+    const priceMode = currentCreatePriceMode();
+    const countVal = Math.max(1, Number(gpuCount.value) || 1);
+    const opts = extractSpecOptions(specHostRows, { gpuCount: countVal, priceMode });
+    const prevCount = String(countVal);
+    const counts = opts.gpuCounts.length ? opts.gpuCounts : [1];
+    gpuCount.replaceChildren(...counts.map(n => el('option', { value: String(n) }, tr('optGpuCountUnit', { n }))));
+    gpuCount.value = counts.some(n => String(n) === prevCount) ? prevCount : String(counts[0]);
+    const finalCount = Number(gpuCount.value) || 1;
+    const finalOpts = finalCount === countVal ? opts : extractSpecOptions(specHostRows, { gpuCount: finalCount, priceMode });
+    fillSelectOptions(minMemory, finalOpts.memTotalsGb, v => tr('optMinMemGb', { n: v }));
+    fillSelectOptions(minCpu, finalOpts.cpuTotals, v => tr('optMinCpuCore', { n: v }));
+    fillSelectOptions(minCpuPerGpu, finalOpts.cpuPerGpu, v => tr('optMinCpuCore', { n: v }));
+    const priceValues = finalOpts.priceMillis.map(m => m / 1000);
+    fillSelectOptions(minGpuPrice, priceValues, v => formatPriceMilliOpt(Math.round(v * 1000)));
+    fillSelectOptions(maxGpuPrice, priceValues, v => formatPriceMilliOpt(Math.round(v * 1000)));
+    if (specLoaded && finalOpts.maxExpandGb > 0) {
+      diskMaxHint.hidden = false;
+      diskMaxHint.textContent = tr('hintDiskMax', { max: finalOpts.maxExpandGb });
+      minExpand.max = String(finalOpts.maxExpandGb);
+      expand.max = String(finalOpts.maxExpandGb);
+    } else {
+      diskMaxHint.hidden = true;
+      minExpand.removeAttribute('max');
+      expand.removeAttribute('max');
+    }
+    updatePriceFormulaHint();
+    syncAutoTaskName();
+  };
+  gpuCount.addEventListener('change', () => { syncCreateSpecOptions(); });
+  minGpuPrice.addEventListener('change', () => {
+    const lo = Number(minGpuPrice.value) || 0;
+    const hi = Number(maxGpuPrice.value) || 0;
+    if (lo > 0 && hi > 0 && lo > hi) maxGpuPrice.value = minGpuPrice.value;
+  });
+  maxGpuPrice.addEventListener('change', () => {
+    const lo = Number(minGpuPrice.value) || 0;
+    const hi = Number(maxGpuPrice.value) || 0;
+    if (lo > 0 && hi > 0 && hi < lo) minGpuPrice.value = maxGpuPrice.value;
+  });
+  syncCreateSpecOptions();
+  bindLang(syncCreateSpecOptions);
   const driverModeOpt = value => { const o = el('option', { value }); bindText(o, { any: 'optDriverAny', minimum: 'optDriverMin', exact: 'optDriverExact' }[value]); return o; };
   const driverMode = el('select', {}, driverModeOpt('any'), driverModeOpt('minimum'), driverModeOpt('exact'));
   let driverPlaceholderKey = 'optLoadDriversFirst';
@@ -263,24 +325,36 @@
       return el('label', { class: 'check' }, cb, v);
     }));
   }
+  syncAutoTaskName = () => {
+    if (taskNameCustom) return;
+    taskName.value = autoTaskName(gpuPicker.get(), Number(gpuCount.value) || 1, regionPicker.get());
+  };
   function resetDrivers() {
     cancelAuto('drivers');
     driverQueryGeneration++; driverVersions = []; exactVersions.clear();
+    specHostRows = []; specLoaded = false; specLoading = false;
     driverPlaceholderKey = 'optWaitDrivers';
     driverValue.replaceChildren(el('option', { value: '' }, tr(driverPlaceholderKey))); renderDriverOptions();
     setHint(driverHint, 'hintSelectGpuForDrivers');
+    syncCreateSpecOptions();
   }
   async function loadDrivers() {
     const gpus = gpuPicker.get(); if (!gpus.length) throw new Error(tr('errPickGpuFirst'));
     const generation = ++driverQueryGeneration, account = session().account;
+    specLoading = true;
     setHint(driverHint, 'hintLoadingDrivers');
+    syncCreateSpecOptions();
     try {
       const c = { gpus: gpus.map(g => g.name), regions: regionPicker.get(), gpuCount: 1 };
-      const rows = await api.machines(c, account, true);
+      const rows = await api.marketMachines(c.regions.flatMap(r => r.signs), account, 500, 4, c.gpus);
       if (generation !== driverQueryGeneration || account !== session().account) return;
+      const filteredRows = rows.filter(r => c.gpus.includes(r.gpu_name) && c.regions.some(region => region.signs.includes(r.region_sign)));
+      specHostRows = filteredRows;
+      specLoaded = true;
+      specLoading = false;
       const prevMin = driverValue.value;
       const prevExact = new Set(exactVersions);
-      driverVersions = availableDrivers(rows.filter(r => c.gpus.includes(r.gpu_name) && c.regions.some(region => region.signs.includes(r.region_sign))));
+      driverVersions = availableDrivers(filteredRows);
       exactVersions.clear();
       for (const v of driverVersions) if (prevExact.has(v)) exactVersions.add(v);
       driverPlaceholderKey = driverVersions.length ? 'optPickMinDriver' : 'optNoDrivers';
@@ -290,8 +364,14 @@
       renderDriverOptions();
       if (driverVersions.length) setHint(driverHint, 'hintDriversLoaded', { count: driverVersions.length });
       else setHint(driverHint, 'hintDriversEmpty');
+      if (profileState.account !== account || (!profileState.fetchedAt && !profileState.loading)) {
+        void loadProfile(false);
+      }
+      syncCreateSpecOptions();
     } catch (error) {
       if (generation !== driverQueryGeneration || account !== session().account) return;
+      specLoading = false;
+      syncCreateSpecOptions();
       setHint(driverHint, 'hintDriversFailed'); throw error;
     } finally { if (generation === driverQueryGeneration) refreshNewForm(); }
   }
@@ -432,8 +512,6 @@
     refreshNewForm();
   }
   const minimumDriverField = label('lblMinDriver', driverValue);
-  const memFormulaHint = el('span', { class: 'muted' }); bindText(memFormulaHint, 'hintMemFormula');
-  const priceFormulaHint = el('span', { class: 'muted' }); bindText(priceFormulaHint, 'hintPriceFormula');
   const grpComputeTitle = el('span', { class: 'filter-group-title' }); bindText(grpComputeTitle, 'grpCompute');
   const grpPriceTitle = el('span', { class: 'filter-group-title' }); bindText(grpPriceTitle, 'grpPrice');
   const grpDriverTitle = el('span', { class: 'filter-group-title' }); bindText(grpDriverTitle, 'grpDriver');
@@ -451,7 +529,7 @@
       el('div', { class: 'filter-group-head' }, grpDriverTitle, driverHint),
       el('div', { class: 'driver-row' }, label('lblDriverFilter', driverMode), minimumDriverField), driverExact),
     el('div', { class: 'filter-group' },
-      el('div', { class: 'filter-group-head' }, grpDiskTitle),
+      el('div', { class: 'filter-group-head' }, grpDiskTitle, diskMaxHint),
       el('div', { class: 'pair-grid' }, label('lblMinExpand', minExpand), label('lblExpand', expand))));
   const imageFields = el('fieldset', {},
     el('div', { class: 'image-top-row' }, label('lblImageSource', imageType), imagePathPill),

@@ -90,6 +90,49 @@
     if (machine.heart_status != null && Number(machine.heart_status) !== 0) return 0;
     return idle;
   }
+  function extractSpecOptions(rows, { gpuCount = 1, priceMode = 'normal' } = {}) {
+    const list = Array.isArray(rows) ? rows : [];
+    const count = Math.max(1, Math.floor(Number(gpuCount) || 1));
+    let maxGpuCount = 0;
+    let maxExpandGb = 0;
+    const cpuPerGpuSet = new Set();
+    const cpuTotalSet = new Set();
+    const memTotalGbSet = new Set();
+    const priceMilliSet = new Set();
+    for (const m of list) {
+      if (!m || typeof m !== 'object') continue;
+      const gNum = Number(m.gpu_number);
+      if (Number.isFinite(gNum) && gNum > maxGpuCount) maxGpuCount = Math.floor(gNum);
+      const exp = Number(m.max_data_disk_expand_size);
+      if (Number.isFinite(exp) && exp > 0) {
+        const gb = Math.floor(exp / GiB);
+        if (gb > maxExpandGb) maxExpandGb = gb;
+      }
+      const cpu = Number(m.cpu_per_gpu);
+      if (Number.isFinite(cpu) && cpu > 0) {
+        cpuPerGpuSet.add(cpu);
+        cpuTotalSet.add(Number((cpu * count).toFixed(2)));
+      }
+      const mem = Number(m.mem_per_gpu);
+      if (Number.isFinite(mem) && mem > 0) {
+        const totalGb = Math.floor((mem * count) / GiB);
+        if (totalGb > 0) memTotalGbSet.add(totalGb);
+      }
+      const p = extractPaygPricing(m);
+      if (p) priceMilliSet.add(priceMode === 'member' ? p.memberMilli : p.normalMilli);
+    }
+    const sortNum = s => [...s].sort((a, b) => a - b);
+    return {
+      hostCount: list.length,
+      gpuCounts: maxGpuCount > 0 ? Array.from({ length: maxGpuCount }, (_, i) => i + 1) : [1],
+      cpuPerGpu: sortNum(cpuPerGpuSet),
+      cpuTotals: sortNum(cpuTotalSet),
+      memTotalsGb: sortNum(memTotalGbSet),
+      priceMillis: sortNum(priceMilliSet),
+      maxExpandGb,
+      drivers: availableDrivers(list)
+    };
+  }
   function aggregateMarketRanking({ manifest = null, regions = [], gpuSummaries = [], machines = [], machineTags = [], hasMarket = null } = {}) {
     const marketAvailable = hasMarket === null ? (Array.isArray(machines) && machines.length > 0) : Boolean(hasMarket);
     const regionNameBySign = new Map();

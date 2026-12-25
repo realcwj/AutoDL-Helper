@@ -14,7 +14,7 @@ const { Api, ApiError, Engine, fresh, compareVersion, sortMachines, createPayloa
   normalizeSettings, buildExportData, applyImportedConfig, resetConfigState,
   LOG_MAX_ENTRIES, sanitizeLogMeta, maskAccount, appendLog, buildLogExportData, diagnoseMachines, formatProfileData, imageCascadeLevels,
   parseVersionManifest, CHANNEL, SCRIPT_VERSION,
-  normalizeGpuLookupKey, defaultPriceModeFromProfile, normalizeRankingManifest, extractPaygPricing, bookableIdleCount, aggregateMarketRanking, filterRankingEntries } = distMod.exports;
+  normalizeGpuLookupKey, defaultPriceModeFromProfile, normalizeRankingManifest, extractPaygPricing, bookableIdleCount, extractSpecOptions, aggregateMarketRanking, filterRankingEntries } = distMod.exports;
 const copy = x => JSON.parse(JSON.stringify(x));
 const GB = 1024 ** 3;
 const config = () => ({ gpus: ['RTX 4090D', 'RTX 4090'], regions: [{ name: '北京', signs: ['bj'] }, { name: '西北', signs: ['west'] }],
@@ -1105,4 +1105,26 @@ test('Api.marketMachines 按 page_size 500 并发翻页并保持页序', async (
   assert.equal(seen[0][2], 500);
   assert.equal(seen[0][3], 0);
   assert.equal(seen[0][4], 'payg');
+});
+
+test('extractSpecOptions 根据实时主机列表生成动态规格与价格可选项', () => {
+  const rows = [
+    { gpu_number: 8, cpu_per_gpu: 16, mem_per_gpu: 62 * GB, max_data_disk_expand_size: 500 * GB, driver_version: '550.54.15', payg: true, payg_price: 1980,
+      machine_sku_info: [{ type: 'payg', current_price: 1980, level_config: [{ level_name: 'normal_user', discounted_price: 1980 }, { level_name: 'member_user', discounted_price: 1881 }] }] },
+    { gpu_number: 4, cpu_per_gpu: 12, mem_per_gpu: 90 * GB, max_data_disk_expand_size: 1200 * GB, driver_version: '570.10', payg: true, payg_price: 2080,
+      machine_sku_info: [{ type: 'payg', current_price: 2080, level_config: [{ level_name: 'normal_user', discounted_price: 2080 }, { level_name: 'member_user', discounted_price: 1976 }] }] }
+  ];
+  const s1 = extractSpecOptions(rows, { gpuCount: 1, priceMode: 'normal' });
+  assert.deepEqual(s1.gpuCounts, [1, 2, 3, 4, 5, 6, 7, 8]);
+  assert.deepEqual(s1.cpuPerGpu, [12, 16]);
+  assert.deepEqual(s1.cpuTotals, [12, 16]);
+  assert.deepEqual(s1.memTotalsGb, [62, 90]);
+  assert.deepEqual(s1.priceMillis, [1980, 2080]);
+  assert.equal(s1.maxExpandGb, 1200);
+  assert.deepEqual(s1.drivers, ['570.10', '550.54.15']);
+
+  const s2 = extractSpecOptions(rows, { gpuCount: 2, priceMode: 'member' });
+  assert.deepEqual(s2.cpuTotals, [24, 32]);
+  assert.deepEqual(s2.memTotalsGb, [124, 180]);
+  assert.deepEqual(s2.priceMillis, [1881, 1976]);
 });

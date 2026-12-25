@@ -81,10 +81,10 @@
     regions(account) { return this.call('/api/v1/region/list', undefined, account); }
     machineTags(account) { return this.call('/api/v1/machine/tag', undefined, account); }
     regionGpuTypes(signs, account) { return this.call('/api/v1/machine/region/gpu_type', { region_sign_list: signs }, account); }
-    async marketMachines(regionSigns, account, pageSize = 500, concurrency = 4) {
+    async marketMachines(regionSigns, account, pageSize = 500, concurrency = 4, gpuNames = []) {
       if (!Array.isArray(regionSigns) || !regionSigns.length) return [];
       const base = {
-        charge_type: 'payg', gpu_type_name: [], gpu_idle_num: 0,
+        charge_type: 'payg', gpu_type_name: Array.isArray(gpuNames) ? gpuNames : [], gpu_idle_num: 0,
         region_sign_list: regionSigns, default_order: true,
         machine_tag_name: [], mount_net_disk: false, cpu_arch: [], chip_corp: [],
         instance_disk_size_order: '', date_range: '', date_from: '', date_to: '',
