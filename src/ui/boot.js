@@ -6,10 +6,12 @@
     renderImageCascade();
     renderTasks();
     if (logShellReady) renderLogs();
+    renderRanking();
   }
   onState = () => {
     syncSettingsControls();
     applyTheme(read().settings?.theme);
+    syncRankingPolling();
     const next = resolveLang(read().settings?.language);
     if (next !== currentLang) applyLanguage();
     else renderTasks();

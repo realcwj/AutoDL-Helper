@@ -39,6 +39,7 @@
     ],
     "connect": [
       "github.com",
+      "raw.githubusercontent.com",
       "release-assets.githubusercontent.com",
       "objects.githubusercontent.com"
     ]

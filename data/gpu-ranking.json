@@ -1,0 +1,274 @@
+{
+  "updatedAt": "2026-12-26",
+  "items": [
+    {
+      "rank": 1,
+      "tier": "S+",
+      "name": "H800",
+      "aliases": ["H800-80GB"],
+      "realIdentity": "NVIDIA H800 SXM 80GB（合规版 Hopper 旗舰）",
+      "info": "AutoDL 半精算力排名第 1，80GB HBM3 显存，适合大模型训练与高吞吐推理。",
+      "metrics": { "arch": "Hopper", "vramGb": 80, "fp16": 756, "fp16Label": "756 Tensor", "fp32": 33.5, "fp32Label": "33.5" }
+    },
+    {
+      "rank": 2,
+      "tier": "S+",
+      "name": "RTX PRO 6000",
+      "realIdentity": "NVIDIA RTX PRO 6000 Blackwell 96GB（600W 满血版）",
+      "info": "96GB GDDR7 ECC（1.8 TB/s 带宽），支持原生 FP4，单卡可加载 70B+ 量化模型。",
+      "metrics": { "arch": "Blackwell", "vramGb": 96, "fp16": 503.8, "fp16Label": "503.8 Tensor", "fp32": 126, "fp32Label": "126.0" }
+    },
+    {
+      "rank": 3,
+      "tier": "S+",
+      "name": "PRO 6000 Max-Q",
+      "aliases": ["RTX PRO 6000 Max-Q", "PRO 6000 MaxQ"],
+      "realIdentity": "NVIDIA RTX PRO 6000 Blackwell Max-Q（300W 节能工作站版）",
+      "info": "保留完整 96GB GDDR7 ECC 与 1.79 TB/s 带宽，TDP 减半至 300W，AI 3,511 TOPS（约为满血版 87%）。",
+      "metrics": { "arch": "Blackwell", "vramGb": 96, "fp16": 440, "fp16Label": "~440 (3511 TOPS)", "fp32": 110, "fp32Label": "110.0" }
+    },
+    {
+      "rank": 4,
+      "tier": "S",
+      "name": "RTX 6000D",
+      "aliases": ["RTX PRO 6000D"],
+      "realIdentity": "NVIDIA RTX PRO 6000D Blackwell（84GB 中国特供合规版）",
+      "info": "GB202 核心（19,968 CUDA），448-bit 位宽 84GB GDDR7（1.57 TB/s），TDP 600W，算力约为满血版 77%。",
+      "metrics": { "arch": "Blackwell", "vramGb": 84, "fp16": 388, "fp16Label": "~388 (est.)", "fp32": 97.04, "fp32Label": "97.04" }
+    },
+    {
+      "rank": 5,
+      "tier": "S",
+      "name": "A800-80GB-NVLink",
+      "realIdentity": "NVIDIA A800 SXM4 80GB（NVLink 高速互联）",
+      "info": "80GB HBM2e + 400 GB/s NVLink，多卡分布式训练与微调通信效率高于 PCIe 版。",
+      "metrics": { "arch": "Ampere", "vramGb": 80, "fp16": 312, "fp16Label": "312 Tensor", "fp32": 19.5, "fp32Label": "19.5" }
+    },
+    {
+      "rank": 6,
+      "tier": "S",
+      "name": "A800-80GB",
+      "aliases": ["A800-SXM4-80GB"],
+      "realIdentity": "NVIDIA A800 80GB（标准专区版）",
+      "info": "A800 专区供应，80GB HBM2e 大显存训练卡。",
+      "metrics": { "arch": "Ampere", "vramGb": 80, "fp16": 312, "fp16Label": "312 Tensor", "fp32": 19.5, "fp32Label": "19.5" }
+    },
+    {
+      "rank": 7,
+      "tier": "S",
+      "name": "A100-PCIE-40GB",
+      "aliases": ["A100-PCIe-40GB"],
+      "realIdentity": "NVIDIA A100 PCIe 40GB",
+      "info": "312 TFLOPS 满血 Tensor 算力 + 40GB HBM2e，适合中大型模型。",
+      "metrics": { "arch": "Ampere", "vramGb": 40, "fp16": 312, "fp16Label": "312 Tensor", "fp32": 19.5, "fp32Label": "19.5" }
+    },
+    {
+      "rank": 8,
+      "tier": "A+",
+      "name": "RTX 5090",
+      "realIdentity": "NVIDIA GeForce RTX 5090 32GB（消费级 Blackwell 旗舰）",
+      "info": "32GB GDDR7（1,792 GB/s 带宽），支持原生 FP4（3,352 TOPS）。",
+      "metrics": { "arch": "Blackwell", "vramGb": 32, "fp16": 210, "fp16Label": "210 Dense / 419 Sparse", "fp32": 104.8, "fp32Label": "104.8" }
+    },
+    {
+      "rank": 9,
+      "tier": "A+",
+      "name": "RTX 5090 D",
+      "aliases": ["RTX 5090D"],
+      "realIdentity": "NVIDIA GeForce RTX 5090 D 32GB（合规版）",
+      "info": "保留 21,760 CUDA 核心、32GB GDDR7 与 104.8 TFLOPS FP32，FP4 算力 2,375 TOPS。",
+      "metrics": { "arch": "Blackwell", "vramGb": 32, "fp16": 209.5, "fp16Label": "~210 (FP4 2375 TOPS)", "fp32": 104.8, "fp32Label": "104.8" }
+    },
+    {
+      "rank": 10,
+      "tier": "A+",
+      "name": "vGPU-48GB",
+      "realIdentity": "魔改 48GB 显存版 RTX 4090（450W，AD102 核心）",
+      "info": "平台标注算力 82.58 / 165.2 TFLOPS 与 RTX 4090 完全一致，社区实测确认为 48GB 显存魔改版，适合单卡 27B–32B 微调或大 Batch 视频生成。",
+      "metrics": { "arch": "Ada Lovelace", "vramGb": 48, "fp16": 165.2, "fp16Label": "165.2 Tensor", "fp32": 82.58, "fp32Label": "82.58" }
+    },
+    {
+      "rank": 11,
+      "tier": "A+",
+      "name": "RTX 4090",
+      "realIdentity": "NVIDIA GeForce RTX 4090 24GB（450W 满血版）",
+      "info": "平台主力热门卡，多地区同区常有多档宿主机小时价。",
+      "metrics": { "arch": "Ada Lovelace", "vramGb": 24, "fp16": 165.2, "fp16Label": "165.2 Tensor", "fp32": 82.58, "fp32Label": "82.58" }
+    },
+    {
+      "rank": 12,
+      "tier": "A+",
+      "name": "H20-NVLink",
+      "aliases": ["H20-NVLink-96GB"],
+      "realIdentity": "NVIDIA H20 96GB HBM3（Hopper 推理旗舰）",
+      "info": "FP16 算力 148 TFLOPS，但拥有 96GB HBM3 + 4.0 TB/s 超高带宽与 NVLink，长上下文推理速度极强。",
+      "metrics": { "arch": "Hopper", "vramGb": 96, "fp16": 148, "fp16Label": "148 FP16 / 296 FP8", "fp32": 44, "fp32Label": "44.0" }
+    },
+    {
+      "rank": 13,
+      "tier": "A",
+      "name": "vGPU-48GB-425W",
+      "realIdentity": "高置信推断：魔改 48GB 显存版 RTX 4090D（425W TDP）",
+      "info": "平台未标算力（N/A）；后缀 425W 与 RTX 4090D 官方 TDP 一致，定价略低于 vGPU-48GB，宿主机同为 Xeon 8470Q / 8481C。",
+      "metrics": { "arch": "Ada Lovelace (inferred)", "vramGb": 48, "fp16": 147, "fp16Label": "~147 (est.)", "fp32": 73.54, "fp32Label": "~73.54" }
+    },
+    {
+      "rank": 14,
+      "tier": "A",
+      "name": "RTX 4090D",
+      "aliases": ["RTX 4090 D"],
+      "realIdentity": "NVIDIA GeForce RTX 4090D 24GB（425W 合规版）",
+      "info": "算力约为满血 4090 的 89%，多地区供应且综合性价比突出。",
+      "metrics": { "arch": "Ada Lovelace", "vramGb": 24, "fp16": 147, "fp16Label": "147.0 Tensor", "fp32": 73.54, "fp32Label": "73.54" }
+    },
+    {
+      "rank": 15,
+      "tier": "A",
+      "name": "V100-SXM2-32GB",
+      "realIdentity": "NVIDIA Tesla V100 SXM2 32GB（NVLink / FP64）",
+      "info": "高双精度（FP64 7.8 TFLOPS）与 900 GB/s HBM2；Volta 架构不支持 BF16 与 FlashAttention-2。",
+      "metrics": { "arch": "Volta", "vramGb": 32, "fp16": 125, "fp16Label": "125.0 Tensor", "fp32": 15.7, "fp32Label": "15.7 (FP64: 7.8)" }
+    },
+    {
+      "rank": 16,
+      "tier": "A",
+      "name": "V100-32GB",
+      "aliases": ["V100-PCIE-32GB"],
+      "realIdentity": "NVIDIA Tesla V100 PCIe 32GB",
+      "info": "32GB HBM2 经典老卡；Volta 架构不支持 BF16。",
+      "metrics": { "arch": "Volta", "vramGb": 32, "fp16": 112, "fp16Label": "112~125 Tensor", "fp32": 14, "fp32Label": "14.0 (FP64: 7.0)" }
+    },
+    {
+      "rank": 17,
+      "tier": "A",
+      "name": "vGPU-32GB",
+      "realIdentity": "魔改 32GB 显存版 RTX 4080 SUPER（AD103 核心）",
+      "info": "平台单精 52.22 TFLOPS 与 RTX 4080 SUPER 官方规格完全一致，社区实测确认为 32GB 显存魔改版，支持 BF16/FP8。",
+      "metrics": { "arch": "Ada Lovelace", "vramGb": 32, "fp16": 103, "fp16Label": "~103 Tensor", "fp32": 52.22, "fp32Label": "52.22" }
+    },
+    {
+      "rank": 18,
+      "tier": "B",
+      "name": "MTT S4000",
+      "realIdentity": "摩尔线程 MTT S4000 48GB（国产 MUSA 生态）",
+      "info": "48GB 显存、768 GB/s 带宽，需使用 MUSA / torch_musa 框架，不支持原生 CUDA 算子。",
+      "metrics": { "arch": "MUSA (曲院)", "vramGb": 48, "fp16": 100, "fp16Label": "100 Tensor (MUSA)", "fp32": 25, "fp32Label": "25.0" }
+    },
+    {
+      "rank": 19,
+      "tier": "B",
+      "name": "RTX A4000",
+      "realIdentity": "NVIDIA RTX A4000 16GB（Ampere 工作站卡）",
+      "info": "16GB 显存均衡之选，适合中小模型微调或轻度推理。",
+      "metrics": { "arch": "Ampere", "vramGb": 16, "fp16": 76.7, "fp16Label": "76.7 Tensor", "fp32": 19.17, "fp32Label": "19.17" }
+    },
+    {
+      "rank": 20,
+      "tier": "B",
+      "name": "vGPU-48GB-350W",
+      "realIdentity": "推断：魔改 48GB 显存版 RTX 3090（350W TDP）",
+      "info": "平台未标算力（N/A）；350W 与 RTX 3090 TDP 一致且多配 Xeon 8260，显存性价比突出，建议租用后实测确认。",
+      "metrics": { "arch": "Ampere (inferred)", "vramGb": 48, "fp16": 71, "fp16Label": "N/A (ref ~71)", "fp32": 35.58, "fp32Label": "N/A (ref ~35.6)" }
+    },
+    {
+      "rank": 21,
+      "tier": "B",
+      "name": "RTX 3090",
+      "realIdentity": "NVIDIA GeForce RTX 3090 24GB",
+      "info": "经典 24GB 性价比卡，多地区供应。",
+      "metrics": { "arch": "Ampere", "vramGb": 24, "fp16": 71, "fp16Label": "71.0 Tensor", "fp32": 35.58, "fp32Label": "35.58" }
+    },
+    {
+      "rank": 22,
+      "tier": "B",
+      "name": "RTX 3080 Ti",
+      "realIdentity": "NVIDIA GeForce RTX 3080 Ti 12GB",
+      "info": "算力接近 RTX 3090，显存为 12GB。",
+      "metrics": { "arch": "Ampere", "vramGb": 12, "fp16": 70, "fp16Label": "70.0 Tensor", "fp32": 34.1, "fp32Label": "34.10" }
+    },
+    {
+      "rank": 23,
+      "tier": "B",
+      "name": "Tesla T4",
+      "realIdentity": "NVIDIA Tesla T4 16GB（Turing 推理卡）",
+      "info": "低成本 16GB 推理卡，适合常驻轻量推理服务。",
+      "metrics": { "arch": "Turing", "vramGb": 16, "fp16": 65, "fp16Label": "65.0 Tensor", "fp32": 8.1, "fp32Label": "8.1" }
+    },
+    {
+      "rank": 24,
+      "tier": "B",
+      "name": "RTX 3080x2",
+      "aliases": ["RTX 3080 x2"],
+      "realIdentity": "魔改 20GB 显存版 RTX 3080（单卡显存×2，非双卡）",
+      "info": "x2 指单卡显存由 10GB 翻倍至 20GB，而非双卡并联，算力仍为单张 RTX 3080 水平。",
+      "metrics": { "arch": "Ampere", "vramGb": 20, "fp16": 59.5, "fp16Label": "59.5 Tensor", "fp32": 29.77, "fp32Label": "29.77" }
+    },
+    {
+      "rank": 25,
+      "tier": "B",
+      "name": "RTX 3080",
+      "realIdentity": "NVIDIA GeForce RTX 3080 10GB",
+      "info": "适合 CV 或显存需求不超过 10GB 的任务。",
+      "metrics": { "arch": "Ampere", "vramGb": 10, "fp16": 59.5, "fp16Label": "59.5 Tensor", "fp32": 29.77, "fp32Label": "29.77" }
+    },
+    {
+      "rank": 26,
+      "tier": "C",
+      "name": "RTX 2080 Ti x2",
+      "aliases": ["RTX 2080Ti x2", "RTX 2080Tix2"],
+      "realIdentity": "魔改 22GB 显存版 RTX 2080 Ti（单卡显存×2，非双卡）",
+      "info": "平台算力为单卡 2080 Ti 水平（13.45 / 53.8 TFLOPS），显存 11GB 翻倍至 22GB，适合低成本大显存调试。",
+      "metrics": { "arch": "Turing", "vramGb": 22, "fp16": 53.8, "fp16Label": "53.8 Tensor", "fp32": 13.45, "fp32Label": "13.45" }
+    },
+    {
+      "rank": 27,
+      "tier": "C",
+      "name": "RTX 2080 Ti",
+      "aliases": ["RTX 2080Ti"],
+      "realIdentity": "NVIDIA GeForce RTX 2080 Ti 11GB",
+      "info": "同区同价下通常优先选择算力更高的 RTX 3080。",
+      "metrics": { "arch": "Turing", "vramGb": 11, "fp16": 53.8, "fp16Label": "53.8 Tensor", "fp32": 13.45, "fp32Label": "13.45" }
+    },
+    {
+      "rank": 28,
+      "tier": "C",
+      "name": "RTX 3060",
+      "realIdentity": "NVIDIA GeForce RTX 3060 12GB",
+      "info": "入门练手卡，支持 Ampere 特性与 12GB 显存。",
+      "metrics": { "arch": "Ampere", "vramGb": 12, "fp16": 24, "fp16Label": "24.0 Tensor", "fp32": 12.74, "fp32Label": "12.74" }
+    },
+    {
+      "rank": 29,
+      "tier": "C",
+      "name": "TITAN Xp",
+      "realIdentity": "NVIDIA TITAN Xp 12GB（Pascal，无 Tensor Core）",
+      "info": "超低价老架构入门卡，仅适合环境搭建或轻度 FP32 测试。",
+      "metrics": { "arch": "Pascal", "vramGb": 12, "fp16": 12.15, "fp16Label": "No Tensor (FP32 12.15)", "fp32": 12.15, "fp32Label": "12.15" }
+    },
+    {
+      "rank": 30,
+      "tier": "C",
+      "name": "GTX 1080 Ti",
+      "aliases": ["GTX 1080Ti"],
+      "realIdentity": "NVIDIA GeForce GTX 1080 Ti 11GB（Pascal，无 Tensor Core）",
+      "info": "除旧版 CUDA 依赖外建议优先选择同价位 RTX 3060。",
+      "metrics": { "arch": "Pascal", "vramGb": 11, "fp16": 11.34, "fp16Label": "No Tensor (FP32 11.34)", "fp32": 11.34, "fp32Label": "11.34" }
+    },
+    {
+      "rank": 31,
+      "tier": "CPU",
+      "name": "CPU-close-HT",
+      "realIdentity": "纯 CPU 实例（关闭超线程，独享物理核心）",
+      "info": "close-HT 关闭 SMT 超线程，每个分配核心均为独立物理核心，适合 HPC 与单核敏感任务。",
+      "metrics": { "arch": "x86 CPU (no HT)", "vramGb": 0, "fp16": 0, "fp16Label": "No GPU", "fp32": 0, "fp32Label": "Per CPU model" }
+    },
+    {
+      "rank": 32,
+      "tier": "CPU",
+      "name": "CPU",
+      "realIdentity": "常规纯 CPU 计算实例",
+      "info": "适合数据预处理、编译与常驻轻量服务。",
+      "metrics": { "arch": "x86 CPU", "vramGb": 0, "fp16": 0, "fp16Label": "No GPU", "fp32": 0, "fp32Label": "Per CPU model" }
+    }
+  ]
+}

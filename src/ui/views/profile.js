@@ -6,6 +6,7 @@
       profileGeneration++;
       Object.assign(profileState, { account: '', loggedIn: false, loading: false, fetchedAt: 0, user: null, member: null, wallet: null, errors: [] });
       renderProfile();
+      syncRankingPriceDefault();
       return;
     }
     if (!force && profileState.loading && profileState.account === s.account) return;
@@ -25,6 +26,7 @@
     if (authFailed) {
       Object.assign(profileState, { loggedIn: false, loading: false, fetchedAt: Date.now(), user: null, member: null, wallet: null, errors: [] });
       renderProfile();
+      syncRankingPriceDefault();
       return;
     }
     const errors = [];
@@ -38,6 +40,7 @@
     profileState.loading = false;
     profileState.fetchedAt = Date.now();
     renderProfile();
+    syncRankingPriceDefault();
   }
   function renderProfile() {
     const s = session();

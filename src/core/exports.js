@@ -4,5 +4,6 @@
       cloneSourceConfig, cloneTargetConfig, clonePayload, cloneDataReady, applyCloneFilters,
       groupRegions, regionalGpuOptions, availableDrivers, instanceDisplay, flattenImages, imageCascadeLevels, isGpuRunning, validateNew, canRemoveTask, removeTask, autoTaskName, startTask, pauseTask, priceRange, matchesPrice,
       normalizeSettings, buildExportData, applyImportedConfig, resetConfigState, parseVersionManifest,
+      normalizeGpuLookupKey, defaultPriceModeFromProfile, normalizeRankingManifest, extractPaygPricing, bookableIdleCount, aggregateMarketRanking, filterRankingEntries,
       sanitizeLogMeta, maskAccount, readMemoryInfo, appendLog, buildLogExportData, diagnoseMachines, formatProfileData }; return;
   }

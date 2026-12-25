@@ -10,6 +10,8 @@
   const VERSION_JSON_URL = CHANNEL === 'alpha'
     ? `${RELEASES_URL}/download/alpha/version.json`
     : `${RELEASES_URL}/download/latest/version.json`;
+  const REPO_SLUG = REPO_URL.replace(/^https:\/\/github\.com\//, '').replace(/\/+$/, '');
+  const RANKING_JSON_URL = `https://raw.githubusercontent.com/${REPO_SLUG}/main/data/gpu-ranking.json`;
   const KEY = 'autodl-helper-v1';
   const GiB = 1024 ** 3;
   const MIN_INTERVAL_SECONDS = 5;

@@ -13,7 +13,8 @@ const { Api, ApiError, Engine, fresh, compareVersion, sortMachines, createPayloa
   autoTaskName, startTask, pauseTask,
   normalizeSettings, buildExportData, applyImportedConfig, resetConfigState,
   LOG_MAX_ENTRIES, sanitizeLogMeta, maskAccount, appendLog, buildLogExportData, diagnoseMachines, formatProfileData, imageCascadeLevels,
-  parseVersionManifest, CHANNEL, SCRIPT_VERSION } = distMod.exports;
+  parseVersionManifest, CHANNEL, SCRIPT_VERSION,
+  normalizeGpuLookupKey, defaultPriceModeFromProfile, normalizeRankingManifest, extractPaygPricing, bookableIdleCount, aggregateMarketRanking, filterRankingEntries } = distMod.exports;
 const copy = x => JSON.parse(JSON.stringify(x));
 const GB = 1024 ** 3;
 const config = () => ({ gpus: ['RTX 4090D', 'RTX 4090'], regions: [{ name: '北京', signs: ['bj'] }, { name: '西北', signs: ['west'] }],
@@ -966,4 +967,136 @@ test('version.json 清单检测区分正式/测试通道并返回待更新记录
 
   assert.equal(parseVersionManifest(alphaManifest, { channel: 'stable', version: '1.2.0' }).status, 'error');
   assert.equal(parseVersionManifest(null, { channel: 'stable', version: '1.0.0' }).status, 'error');
+});
+
+test('data/gpu-ranking.json 精简为 5 类核心字段且不含静态报价或库存', () => {
+  const raw = JSON.parse(fs.readFileSync(path.join(__dirname, '../data/gpu-ranking.json'), 'utf8'));
+  const manifest = normalizeRankingManifest(raw);
+  assert.ok(manifest);
+  assert.equal(manifest.items.length, 32);
+  assert.deepEqual(Object.keys(raw).sort(), ['items', 'updatedAt']);
+  const ranks = manifest.items.map(i => i.rank);
+  assert.deepEqual(ranks, Array.from({ length: 32 }, (_, idx) => idx + 1));
+  const allowedKeys = new Set(['rank', 'tier', 'name', 'aliases', 'realIdentity', 'info', 'metrics']);
+  const allowedMetricKeys = new Set(['arch', 'vramGb', 'fp16', 'fp16Label', 'fp32', 'fp32Label']);
+  for (const item of raw.items) {
+    for (const k of Object.keys(item)) assert.equal(allowedKeys.has(k), true, `unexpected field: ${k}`);
+    for (const mk of Object.keys(item.metrics || {})) assert.equal(allowedMetricKeys.has(mk), true, `unexpected metric: ${mk}`);
+    assert.ok(item.realIdentity && item.tier && item.info && item.metrics);
+  }
+  assert.equal(manifest.resolve('RTX 5090D').name, 'RTX 5090 D');
+  assert.equal(manifest.resolve('RTX 2080Ti x2').name, 'RTX 2080 Ti x2');
+  assert.equal(manifest.resolve('RTX 4090').name, 'RTX 4090');
+  assert.equal(manifest.resolve('RTX 4090D').name, 'RTX 4090D');
+  assert.equal(manifest.resolve('RTX 3080').name, 'RTX 3080');
+  assert.equal(manifest.resolve('RTX 3080x2').name, 'RTX 3080x2');
+  assert.equal(normalizeGpuLookupKey('RTX 5090 D'), normalizeGpuLookupKey('RTX 5090D'));
+  assert.equal(defaultPriceModeFromProfile(false, { member_level: 'member_user' }), 'normal');
+  assert.equal(defaultPriceModeFromProfile(true, null), 'normal');
+  assert.equal(defaultPriceModeFromProfile(true, { member_level: 'normal_user' }), 'normal');
+  assert.equal(defaultPriceModeFromProfile(true, { member_level: 'member_user' }), 'member');
+  assert.equal(defaultPriceModeFromProfile(true, { member_level: 'vip_user' }), 'member');
+});
+
+test('性能排行聚合仅计算按量小时价、严格过滤可租空闲卡并保留未收录机型', () => {
+  const manifest = normalizeRankingManifest(JSON.parse(fs.readFileSync(path.join(__dirname, '../data/gpu-ranking.json'), 'utf8')));
+  const regions = [
+    { region_sign: 'west-B', region_name: '西北B区', visible: 'all', used_for: 'all' },
+    { region_sign: 'bj-B1', region_name: '北京B区', visible: 'all', used_for: 'all' }
+  ];
+  const makeHost = overrides => ({
+    gpu_name: 'RTX 4090',
+    region_name: '西北B区',
+    region_sign: 'west-B',
+    gpu_number: 8,
+    gpu_idle_num: 2,
+    gpu_memory: 24 * GB,
+    cpu_per_gpu: 16,
+    mem_per_gpu: 120 * GB,
+    disk_type: 'SSD',
+    highest_cuda_version: '13.2',
+    driver_version: '595.71.05',
+    chip_corp: 'nvidia',
+    cpu_arch: 'x86',
+    on_line: 2,
+    health_status: 0,
+    heart_status: 0,
+    max_instance_num: 100,
+    binding_instance_num: 80,
+    payg: true,
+    payg_price: 1980,
+    floating_point_hash_rate: '单精 82.58 TFLOPS / 半精 165.2 Tensor TFLOPS',
+    machine_tag_info: ['极致性价比'],
+    machine_sku_info: [
+      { type: 'daily', current_price: 45000, level_config: [{ level_name: 'member_user', discounted_price: 42750 }] },
+      { type: 'monthly', current_price: 1052000 },
+      { type: 'payg', current_price: 1980, level_config: [
+        { level_name: 'normal_user', discounted_price: 1980 },
+        { level_name: 'member_user', discounted_price: 1881 }
+      ] }
+    ],
+    ...overrides
+  });
+  // 包日/包月不参与解析
+  const p = extractPaygPricing(makeHost());
+  assert.deepEqual(p, { normalMilli: 1980, memberMilli: 1881 });
+  assert.equal(extractPaygPricing(makeHost({ payg: false })), null);
+  // 严格可租空闲卡判定
+  assert.equal(bookableIdleCount(makeHost({ on_line: 2, gpu_idle_num: 3 })), 3);
+  assert.equal(bookableIdleCount(makeHost({ on_line: 3, gpu_idle_num: 3 })), 0);
+  assert.equal(bookableIdleCount(makeHost({ binding_instance_num: 100, max_instance_num: 100, gpu_idle_num: 2 })), 0);
+  assert.equal(bookableIdleCount(makeHost({ health_status: 1, gpu_idle_num: 2 })), 0);
+  assert.equal(bookableIdleCount(makeHost({ heart_status: 1, gpu_idle_num: 2 })), 0);
+
+  const machines = [
+    makeHost({ gpu_idle_num: 0 }),
+    makeHost({ gpu_idle_num: 4, payg_price: 2080, machine_tag_info: [], machine_sku_info: [{ type: 'payg', current_price: 2080, level_config: [{ level_name: 'normal_user', discounted_price: 2080 }, { level_name: 'member_user', discounted_price: 1976 }] }] }),
+    makeHost({ on_line: 3, gpu_idle_num: 5 }),
+    makeHost({ region_name: '北京B区', region_sign: 'bj-B1', gpu_idle_num: 1, payg_price: 2290, machine_tag_info: [], machine_sku_info: [{ type: 'payg', current_price: 2290, level_config: [{ level_name: 'normal_user', discounted_price: 2290 }, { level_name: 'member_user', discounted_price: 2175 }] }] }),
+    makeHost({ gpu_name: 'RTX 6090 Future', gpu_idle_num: 2, gpu_memory: 48 * GB, payg_price: 4990, machine_sku_info: [{ type: 'payg', current_price: 4990 }] })
+  ];
+  const agg = aggregateMarketRanking({ manifest, regions, machines, machineTags: [{ tag_name: '通用型' }] });
+  const r4090 = agg.items.find(it => it.name === 'RTX 4090');
+  assert.ok(r4090);
+  assert.equal(r4090.listed, true);
+  assert.equal(r4090.idleGpus, 5);
+  assert.equal(r4090.totalGpus, 32);
+  assert.equal(r4090.regions[0].regionName, '西北B区');
+  assert.equal(r4090.regions[0].tiers.length, 2);
+  assert.deepEqual(r4090.regions[0].tiers.map(t => t.hourlyYuan), [1.98, 2.08]);
+  assert.deepEqual(r4090.regions[0].tiers.map(t => t.memberHourlyYuan), [1.881, 1.976]);
+  assert.equal(r4090.regions[0].tiers[0].idleGpus, 0);
+  assert.equal(r4090.regions[0].tiers[1].idleGpus, 4);
+  const future = agg.items.at(-1);
+  assert.equal(future.name, 'RTX 6090 Future');
+  assert.equal(future.unranked, true);
+  assert.equal(agg.items.find(it => it.name === 'H800').listed, false);
+  assert.ok(agg.availableTags.includes('通用型') && agg.availableTags.includes('极致性价比'));
+
+  assert.equal(filterRankingEntries(agg.items, { onlyInStock: true }).length, 2);
+  assert.equal(filterRankingEntries(agg.items, { category: 'vram48' }).every(r => r.item.vramGb >= 48), true);
+  assert.equal(filterRankingEntries(agg.items, { region: '北京B区', priceMode: 'member' })[0].minHourlyYuan, 2.175);
+  assert.equal(filterRankingEntries(agg.items, { tag: '极致性价比' }).map(r => r.item.name).join(','), 'RTX 4090,RTX 6090 Future');
+});
+
+test('Api.marketMachines 按 page_size 500 并发翻页并保持页序', async () => {
+  const seen = [];
+  const api = new Api(() => ({ token: 'tok', account: 'acc', appVersion: '1.0' }), async (url, req) => {
+    const body = JSON.parse(req.body);
+    seen.push([url, body.page_index, body.page_size, body.gpu_idle_num, body.charge_type]);
+    const page = body.page_index;
+    const total = 1200;
+    const count = page < 3 ? 500 : 200;
+    const list = Array.from({ length: count }, (_, i) => ({ machine_id: `p${page}-${i}` }));
+    return { ok: true, status: 200, json: async () => ({ code: 'Success', data: { list, page_size: 500, result_total: total } }) };
+  });
+  const rows = await api.marketMachines(['west-B'], 'acc', 500, 2);
+  assert.equal(rows.length, 1200);
+  assert.equal(rows[0].machine_id, 'p1-0');
+  assert.equal(rows[500].machine_id, 'p2-0');
+  assert.equal(rows[1000].machine_id, 'p3-0');
+  assert.equal(seen[0][0], '/api/v1/user/machine/list');
+  assert.equal(seen[0][2], 500);
+  assert.equal(seen[0][3], 0);
+  assert.equal(seen[0][4], 'payg');
 });

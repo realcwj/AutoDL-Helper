@@ -31,7 +31,9 @@
       if (activeTab === 'profile' && session().account && (session().account !== profileState.account || (!profileState.fetchedAt && !profileState.loading))) {
         void loadProfile(false);
       }
+      if (activeTab === 'ranking') onRankingTabEnter();
     } else {
+      stopRankingPolling();
       if (panel.hidden) return;
       uiRoot.classList.remove('open');
       uiRoot.classList.add('closing');
@@ -145,7 +147,7 @@
   bindText(debugPillText, 'pillDebug');
   const debugPill = el('span', { class: 'status-pill warn', hidden: true }, el('span', { class: 'status-pill-dot' }), debugPillText);
   const statusLine = el('div', { class: 'status-line' });
-  const views = {}, tabNames = ['profile', 'tasks', 'create', 'mcp', 'settings', 'logs'];
+  const views = {}, tabNames = ['profile', 'tasks', 'create', 'ranking', 'mcp', 'settings', 'logs'];
   const tabsThumb = el('span', { class: 'tabs-thumb', 'aria-hidden': 'true' });
   const tabs = el('nav', { class: 'tabs', role: 'tablist' }, tabsThumb);
   let createMode = 'new';
@@ -199,17 +201,25 @@
     panelBody.scrollTop = 0;
     syncScrollEdge();
     if (name === 'profile') {
+      stopRankingPolling();
       renderProfile();
       const cur = session();
       if (cur.account !== profileState.account || Date.now() - profileState.fetchedAt > 30_000) void loadProfile(false);
-    } else if (name === 'logs') renderLogs();
-    else renderTasks();
+    } else if (name === 'ranking') {
+      onRankingTabEnter();
+    } else if (name === 'logs') {
+      stopRankingPolling();
+      renderLogs();
+    } else {
+      stopRankingPolling();
+      renderTasks();
+    }
     if (name === 'create') {
       if (createMode === 'existing') autoLoad('instances', loadInstances, 0);
       if (createMode === 'new' && !regionsLoaded) autoLoad('regions', loadRegions, 0);
     }
   }
-  for (const [name, key, icon] of [['profile', 'tabProfile', 'personCircle'], ['tasks', 'tabTasks', 'listTask'], ['create', 'tabCreate', 'plusCircle'], ['mcp', 'tabMcp', 'plug'], ['settings', 'tabSettings', 'gear'], ['logs', 'tabLogs', 'journalText']]) {
+  for (const [name, key, icon] of [['profile', 'tabProfile', 'personCircle'], ['tasks', 'tabTasks', 'listTask'], ['create', 'tabCreate', 'plusCircle'], ['ranking', 'tabRanking', 'barChartLine'], ['mcp', 'tabMcp', 'plug'], ['settings', 'tabSettings', 'gear'], ['logs', 'tabLogs', 'journalText']]) {
     const b = iconButton(key, icon, () => show(name), '', true, 14); b.dataset.name = name; b.setAttribute('role', 'tab'); tabs.append(b);
     views[name] = el('div', { hidden: name !== 'profile' });
   }
@@ -219,6 +229,7 @@
   setCreateMode('new', false);
   let focusVersionSection = () => {};
   let runUpdateCheck = () => Promise.resolve();
+  let onRankingTabEnter = () => {}, stopRankingPolling = () => {}, syncRankingPolling = () => {}, syncRankingPriceDefault = () => {}, renderRanking = () => {};
   let updateDotVersion = '';
   const headAppName = el('strong');
   const isAlphaChannel = CHANNEL === 'alpha';
@@ -255,7 +266,7 @@
   bindLang(() => { const t = tr('repoLabel'); githubHeaderLink.title = t; githubHeaderLink.setAttribute('aria-label', `${t}: realcwj/AutoDL-Helper`); });
   const closeBtn = el('button', { type: 'button', class: 'close-btn', onclick: () => setPanelOpen(false) }, svgNode(ICON_CLOSE_SM));
   bindLang(() => { const t = tr('close'); closeBtn.title = t; closeBtn.setAttribute('aria-label', t); });
-  panelBody.append(views.profile, views.tasks, views.create, views.mcp, views.settings, views.logs);
+  panelBody.append(views.profile, views.tasks, views.create, views.ranking, views.mcp, views.settings, views.logs);
   const topEdge = el('div', { class: 'top-edge', 'aria-hidden': 'true' },
     el('div', { class: 'top-edge-layer top-edge-b1' }),
     el('div', { class: 'top-edge-layer top-edge-b2' }),

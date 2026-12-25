@@ -79,6 +79,48 @@
     clone(task, m) { return this.call('/api/v1/order/instance/clone/payg', clonePayload(task, m), task.account); }
     snapshot(uuid, account) { return this.call(`/api/v1/instance/snapshot?instance_uuid=${encodeURIComponent(uuid)}`, undefined, account); }
     regions(account) { return this.call('/api/v1/region/list', undefined, account); }
+    machineTags(account) { return this.call('/api/v1/machine/tag', undefined, account); }
+    regionGpuTypes(signs, account) { return this.call('/api/v1/machine/region/gpu_type', { region_sign_list: signs }, account); }
+    async marketMachines(regionSigns, account, pageSize = 500, concurrency = 4) {
+      if (!Array.isArray(regionSigns) || !regionSigns.length) return [];
+      const base = {
+        charge_type: 'payg', gpu_type_name: [], gpu_idle_num: 0,
+        region_sign_list: regionSigns, default_order: true,
+        machine_tag_name: [], mount_net_disk: false, cpu_arch: [], chip_corp: [],
+        instance_disk_size_order: '', date_range: '', date_from: '', date_to: '',
+        pay_price_order: '', gpu_idle_type: ''
+      };
+      const first = await this.call('/api/v1/user/machine/list', { ...base, page_index: 1, page_size: pageSize }, account);
+      const result = Array.isArray(first?.list) ? [...first.list] : [];
+      const actualSize = Number(first?.page_size) || pageSize;
+      const total = first?.result_total != null ? Number(first.result_total) : null;
+      if (!result.length) return result;
+      if (total != null && result.length >= total) return result;
+      if (total == null) {
+        if (result.length < actualSize) return result;
+        for (let page = 2; ; page++) {
+          const next = await this.call('/api/v1/user/machine/list', { ...base, page_index: page, page_size: actualSize }, account);
+          const rows = Array.isArray(next?.list) ? next.list : [];
+          result.push(...rows);
+          if (!rows.length || rows.length < actualSize) return result;
+        }
+      }
+      const totalPages = Math.ceil(total / actualSize);
+      const pendingPages = [];
+      for (let page = 2; page <= totalPages; page++) pendingPages.push(page);
+      const pageBuckets = new Map();
+      let cursor = 0;
+      const workerCount = Math.min(Math.max(1, concurrency), pendingPages.length);
+      await Promise.all(Array.from({ length: workerCount }, async () => {
+        while (cursor < pendingPages.length) {
+          const page = pendingPages[cursor++];
+          const data = await this.call('/api/v1/user/machine/list', { ...base, page_index: page, page_size: actualSize }, account);
+          pageBuckets.set(page, Array.isArray(data?.list) ? data.list : []);
+        }
+      }));
+      for (const page of pendingPages) result.push(...(pageBuckets.get(page) || []));
+      return result;
+    }
     userDetail(account) { return this.call('/api/v1/user/detail', undefined, account); }
     memberDetail(account) { return this.call('/api/v1/user/member/detail', undefined, account); }
     wallet(account) { return this.call('/api/v1/wallet', undefined, account); }
