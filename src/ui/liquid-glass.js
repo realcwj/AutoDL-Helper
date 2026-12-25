@@ -1,4 +1,5 @@
   const LG_NS = 'http://www.w3.org/2000/svg';
+  const { abs: lgAbs, min: lgMin, max: lgMax, hypot: lgHypot, pow: lgPow, round: lgRound } = Math;
   const canSvgBackdrop = (() => {
     try {
       const ua = navigator.userAgent || '';
@@ -18,50 +19,75 @@
     lgSvg.appendChild(lgDefs);
     root.appendChild(lgSvg);
   }
-  const sdfRoundRect = (x, y, hw, hh, r) => {
-    const dx = Math.abs(x) - hw + r;
-    const dy = Math.abs(y) - hh + r;
-    return Math.min(Math.max(dx, dy), 0) + Math.hypot(Math.max(dx, 0), Math.max(dy, 0)) - r;
-  };
   const lgMapCache = new Map();
+  function quantizeLgSize(size) {
+    return size > 220 ? lgMax(224, lgRound(size / 16) * 16) : lgMax(16, lgRound(size));
+  }
   function getDisplacementMap(width, height, radius, bevel) {
-    const key = `${width}x${height}r${radius}b${bevel}`;
-    if (lgMapCache.has(key)) return lgMapCache.get(key);
-    const ratio = Math.max(width, height) > 220 ? 0.5 : 1;
-    const mw = Math.max(16, Math.round(width * ratio));
-    const mh = Math.max(16, Math.round(height * ratio));
+    const qw = quantizeLgSize(width);
+    const qh = quantizeLgSize(height);
+    const key = `${qw}x${qh}r${radius}b${bevel}`;
+    const cached = lgMapCache.get(key);
+    if (cached) return cached;
+    const ratio = lgMax(qw, qh) > 220 ? 0.25 : 1;
+    const invRatio = 1 / ratio;
+    const mw = lgMax(16, lgRound(qw * ratio));
+    const mh = lgMax(16, lgRound(qh * ratio));
     const canvas = document.createElement('canvas');
     canvas.width = mw;
     canvas.height = mh;
     const ctx = canvas.getContext('2d');
     const img = ctx.createImageData(mw, mh);
     const data = img.data;
-    const hw = width / 2, hh = height / 2;
-    const r = Math.min(radius, hw, hh);
-    const b = Math.max(4, Math.min(bevel, Math.min(hw, hh)));
-    const eps = 1;
+    const hw = qw * 0.5, hh = qh * 0.5;
+    const r = lgMin(radius, hw, hh);
+    const b = lgMax(4, lgMin(bevel, lgMin(hw, hh)));
+    const bInv = 1 / b;
+    const edgeX = hw - r, edgeY = hh - r;
+    // 全部 Math 方法与坐标均已本地绑定，避免 Tampermonkey 沙箱 Proxy 在像素循环中产生属性拦截开销。
     for (let py = 0; py < mh; py++) {
-      const y = (py + 0.5) / ratio - hh;
+      const y = (py + 0.5) * invRatio - hh;
+      const ay = lgAbs(y) - edgeY;
+      const my = ay > 0 ? ay : 0;
+      const yNeg = y < 0;
+      let i = py * mw * 4;
       for (let px = 0; px < mw; px++) {
-        const x = (px + 0.5) / ratio - hw;
-        const d = sdfRoundRect(x, y, hw, hh, r);
-        let dispX = 0, dispY = 0;
-        if (d <= 0 && d > -b) {
-          // 凸面 squircle 菲涅尔折射曲线：边缘折射最强，中心平坦保证文字清晰。
-          const t = Math.min(1, Math.max(0, -d / b));
+        const x = (px + 0.5) * invRatio - hw;
+        const ax = lgAbs(x) - edgeX;
+        const mx = ax > 0 ? ax : 0;
+        const inside = ax > ay ? ax : ay;
+        const d = (inside < 0 ? inside : 0) + (mx > 0 || my > 0 ? lgHypot(mx, my) : 0) - r;
+        if (d > 0 || d <= -b) {
+          data[i] = 128;
+          data[i + 1] = 128;
+          data[i + 2] = 128;
+          data[i + 3] = 255;
+        } else {
+          // 解析法求圆角矩形 SDF 梯度，配合凸面 squircle 菲涅尔折射曲线。
+          const t = -d * bInv;
           const oneMinus = 1 - t;
-          const strength = Math.pow(oneMinus, 1.55) * (1 - Math.pow(t, 4));
-          const gx = sdfRoundRect(x + eps, y, hw, hh, r) - sdfRoundRect(x - eps, y, hw, hh, r);
-          const gy = sdfRoundRect(x, y + eps, hw, hh, r) - sdfRoundRect(x, y - eps, hw, hh, r);
-          const gl = Math.hypot(gx, gy) || 1;
-          dispX = -(gx / gl) * strength;
-          dispY = -(gy / gl) * strength;
+          const t2 = t * t;
+          const strength = lgPow(oneMinus, 1.55) * (1 - t2 * t2);
+          let gx, gy;
+          if (ax > 0 && ay > 0) {
+            const gl = lgHypot(mx, my) || 1;
+            gx = (x < 0 ? -mx : mx) / gl;
+            gy = (yNeg ? -my : my) / gl;
+          } else if (ax > ay) {
+            gx = x < 0 ? -1 : 1;
+            gy = 0;
+          } else {
+            gx = 0;
+            gy = yNeg ? -1 : 1;
+          }
+          const rx = lgRound(128 - gx * strength * 127);
+          const ry = lgRound(128 - gy * strength * 127);
+          data[i] = rx < 0 ? 0 : rx > 255 ? 255 : rx;
+          data[i + 1] = ry < 0 ? 0 : ry > 255 ? 255 : ry;
+          data[i + 2] = 128;
+          data[i + 3] = 255;
         }
-        const i = (py * mw + px) * 4;
-        data[i] = Math.max(0, Math.min(255, Math.round(128 + dispX * 127)));
-        data[i + 1] = Math.max(0, Math.min(255, Math.round(128 + dispY * 127)));
-        data[i + 2] = 128;
-        data[i + 3] = 255;
+        i += 4;
       }
     }
     ctx.putImageData(img, 0, 0);
@@ -72,7 +98,7 @@
   }
   function applyLiquidGlassFilter(target, id, { width, height, radius, bevel, scale, blur = 1.2, saturate = 1.55, chroma = 0.06 }) {
     if (!lgDefs || width < 16 || height < 16) return;
-    const w = Math.round(width), h = Math.round(height);
+    const w = lgRound(width), h = lgRound(height);
     const href = getDisplacementMap(w, h, radius, bevel);
     let filter = lgDefs.querySelector(`#${id}`);
     if (filter) filter.remove();
@@ -101,11 +127,29 @@
     target.style.backdropFilter = val;
     target.style.webkitBackdropFilter = val;
   }
-  function updatePanelGlass() {
+  let lastPanelGlassKey = '';
+  let panelGlassAnimating = false;
+  function suspendPanelGlass() {
+    panelGlassAnimating = true;
+    panel.style.backdropFilter = '';
+    panel.style.webkitBackdropFilter = '';
+  }
+  function updatePanelGlass(force = false) {
     if (!lgDefs || panel.hidden) return;
+    panelGlassAnimating = false;
     const w = panel.offsetWidth, h = panel.offsetHeight;
     if (w < 100 || h < 100) return;
     const radius = w <= 560 ? 24 : 28;
+    const key = `${lgRound(w)}x${lgRound(h)}r${radius}`;
+    if (!force && key === lastPanelGlassKey && lgDefs.querySelector('#adlh-lg-panel')) {
+      const val = 'url(#adlh-lg-panel)';
+      if (panel.style.backdropFilter !== val) {
+        panel.style.backdropFilter = val;
+        panel.style.webkitBackdropFilter = val;
+      }
+      return;
+    }
+    lastPanelGlassKey = key;
     applyLiquidGlassFilter(panel, 'adlh-lg-panel', {
       width: w, height: h, radius, bevel: 42, scale: 52, blur: 3.4, saturate: 1.55, chroma: 0.06
     });
@@ -113,11 +157,23 @@
   applyLiquidGlassFilter(launcher, 'adlh-lg-fab', {
     width: 56, height: 56, radius: 28, bevel: 25, scale: 46, blur: 0.35, saturate: 1.65, chroma: 0.12
   });
+  if (lgDefs) {
+    const warmupPanelMap = () => {
+      const vw = window.innerWidth || 1280, vh = window.innerHeight || 820;
+      const w = vw <= 560 ? vw - 24 : vw <= 720 ? vw - 32 : lgMin(980, vw - 104);
+      const h = vw <= 560 ? lgMin(660, vh - 96) : lgMin(660, vh - 112);
+      if (w >= 100 && h >= 100) getDisplacementMap(w, h, vw <= 560 ? 24 : 28, 42);
+    };
+    if (typeof requestIdleCallback === 'function') requestIdleCallback(warmupPanelMap, { timeout: 1200 });
+    else setTimeout(warmupPanelMap, 600);
+  }
   let lgResizeTimer = null;
   if (typeof ResizeObserver === 'function' && lgDefs) {
     new ResizeObserver(() => {
       clearTimeout(lgResizeTimer);
-      lgResizeTimer = setTimeout(updatePanelGlass, 60);
+      lgResizeTimer = setTimeout(() => {
+        if (!panelGlassAnimating && !panel.hidden) updatePanelGlass();
+      }, 150);
     }).observe(panel);
   }
   panel.addEventListener('pointermove', e => {

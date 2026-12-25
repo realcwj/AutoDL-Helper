@@ -11,22 +11,32 @@
   bindLang(() => panel.setAttribute('aria-label', tr('appName')));
   const launcherDot = el('span', { class: 'fab-dot' });
   const launcherBadge = el('span', { class: 'fab-badge', hidden: true });
-  let panelOpen = false, hideTimer = null;
+  let panelOpen = false, hideTimer = null, glassSettleTimer = null;
+  panel.addEventListener('animationend', e => {
+    if (e.target !== panel || e.animationName !== 'panelMacOpen') return;
+    clearTimeout(glassSettleTimer);
+    if (panelOpen && !panel.hidden && !uiRoot.classList.contains('closing')) updatePanelGlass();
+  });
   const launcher = el('button', { type: 'button', class: 'fab launcher', 'aria-expanded': 'false',
     onclick: () => setPanelOpen(!panelOpen) }, svgNode(ICON_SLIDERS), svgNode(ICON_CLOSE), launcherDot, launcherBadge);
   function setPanelOpen(nextOpen) {
     clearTimeout(hideTimer);
+    clearTimeout(glassSettleTimer);
     panelOpen = Boolean(nextOpen);
     launcher.setAttribute('aria-expanded', String(panelOpen));
     launcher.setAttribute('aria-label', panelOpen ? tr('collapsePanel') : launcher.title);
     if (panelOpen) {
       panel.hidden = false;
       uiRoot.classList.remove('closing');
+      // 展开动画期间暂用轻量 CSS 模糊，待缩放结束再启用完整 SVG 折射滤镜以保障帧率。
+      suspendPanelGlass();
       void panel.offsetHeight;
       syncTopPadding();
       syncScrollEdge();
-      updatePanelGlass();
       uiRoot.classList.add('open');
+      glassSettleTimer = setTimeout(() => {
+        if (panelOpen && !panel.hidden && !uiRoot.classList.contains('closing')) updatePanelGlass();
+      }, 480);
       renderTasks();
       if (activeTab === 'profile' && session().account && (session().account !== profileState.account || (!profileState.fetchedAt && !profileState.loading))) {
         void loadProfile(false);
@@ -35,6 +45,7 @@
     } else {
       stopRankingPolling();
       if (panel.hidden) return;
+      suspendPanelGlass();
       uiRoot.classList.remove('open');
       uiRoot.classList.add('closing');
       hideTimer = setTimeout(() => {
