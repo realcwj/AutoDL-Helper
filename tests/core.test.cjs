@@ -120,7 +120,7 @@ test('驱动版本按数字比较，未知版本不能通过受限筛选', () =>
   assert.equal(compareVersion('', '550'), null);
   assert.equal(sortMachines([machine({ driver_version: 'unknown' })], config()).length, 0);
 });
-test('最低内存按每卡内存乘目标卡数计算，旧任务和零门槛不受影响', () => {
+test('最低内存按每卡内存乘目标卡数计算，缺省和零门槛不受影响', () => {
   const c = { ...config(), minMemoryGb: 128 };
   assert.equal(sortMachines([machine({ mem_per_gpu: 64 * GB })], c).length, 1);
   assert.equal(sortMachines([machine({ mem_per_gpu: 63 * GB })], c).length, 0);

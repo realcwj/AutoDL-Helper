@@ -261,4 +261,4 @@
   uiRoot.append(chatStack, noticeLayer, panel, launcher);
   root.append(style, uiRoot);
 
-  // 真实液态玻璃 SVG SDF 位移折射引擎（支持边缘透镜折射、三通道 RGB 色散与无支持环境降级）
+  // 液态玻璃 SVG SDF 位移折射引擎（支持边缘透镜折射、三通道 RGB 色散与自动毛玻璃回退）

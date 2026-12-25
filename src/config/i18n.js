@@ -436,7 +436,6 @@
     notifyDebugBody: { zh: '调试模式已跳过计费操作（{uuid}）', en: 'Debug mode skipped billable actions ({uuid})' },
     verPillJumpTitle: { zh: '点击查看版本与更新', en: 'View version & updates' },
     secVersion: { zh: '版本与更新', en: 'Version & updates' },
-    descVersion: { zh: '检测当前通道的新版本，或前往安装稳定版与测试版。', en: 'Check for updates on the current channel, or switch between stable and alpha builds.' },
     channelStable: { zh: '稳定版', en: 'Stable' },
     channelAlpha: { zh: '测试版', en: 'Alpha' },
     lblBuildCommit: { zh: '构建', en: 'Build' },

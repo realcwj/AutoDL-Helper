@@ -4,7 +4,7 @@
 
 ![Version](https://img.shields.io/badge/version-1.1.0-2563eb)
 
-**AutoDL 助手**是面向 [AutoDL](https://www.autodl.com/) 普通容器实例的 Tampermonkey 脚本，提供多实例抢开机、按条件抢新实例、实例克隆、刷新恢复、中英文界面以及桌面/声音通知。界面采用固定展开尺寸、自适应系统浅色/深色模式的真实液态玻璃（SVG SDF 边缘折射与 RGB 色散）悬浮面板，内联 Bootstrap Icons 图标并在不支持 SVG `backdrop-filter` 的浏览器中自动回退为毛玻璃效果。
+**AutoDL 助手**是面向 [AutoDL](https://www.autodl.com/) 普通容器实例的 Tampermonkey 脚本，提供多实例抢开机、按条件抢新实例、实例克隆、刷新恢复、中英文界面以及桌面/声音通知。界面采用固定展开尺寸、自适应系统浅色/深色模式的液态玻璃（SVG SDF 边缘折射与 RGB 色散）悬浮面板，内联 Bootstrap Icons 图标并在不支持 SVG `backdrop-filter` 的浏览器中自动回退为毛玻璃效果。
 
 ## 安装
 
@@ -13,7 +13,7 @@
    - 如需体验每次 `main` 提交自动构建的预览版，也可安装 [Alpha 预览版（alpha）](https://github.com/realcwj/AutoDL-Helper/releases/download/alpha/autodl-helper.user.js)（其更新地址独立指向 `alpha` 通道，面板顶部显示完整预览版本号如 `1.1.1-alpha.1`）。
 3. 登录 [AutoDL 控制台](https://www.autodl.com/console/instance/list)，刷新页面，点击右下角圆形悬浮球打开控制面板。
 
-如果第二步只显示源码：复制全部代码 → 油猴管理面板 → 添加新脚本 → 替换代码 → **Ctrl+S**。已有旧版时直接编辑原条目更新。
+如果第二步只显示源码：复制全部代码 → 油猴管理面板 → 添加新脚本 → 替换代码 → **Ctrl+S**。更新已有安装时直接编辑原条目。
 
 没有出现悬浮球时，按油猴提示开启“允许用户脚本”或“开发者模式”，再刷新页面。
 
@@ -46,7 +46,7 @@
 
 ```bash
 npm run build        # 构建稳定版（更新链接指向 latest）
-npm run build:alpha  # 构建预览版（更新链接指向 alpha，版本号形如 <nextPatch>-alpha.<seq>）
+npm run build:alpha  # 构建预览版（更新链接指向 alpha，版本号自动对齐远端 alpha 序号 + 1）
 npm run check        # 构建并校验语法
 npm test             # 构建并运行 tests/core.test.cjs 单元测试
 ```

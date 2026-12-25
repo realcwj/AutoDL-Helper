@@ -126,7 +126,7 @@
     @keyframes bubbleIn{from{opacity:0;transform:translateY(10px) scale(.92)}to{opacity:1;transform:translateY(0) scale(1)}}
     @keyframes bubbleToFab{0%{opacity:1;transform:translateY(0) scale(1)}100%{opacity:0;transform:translateY(34px) scale(.28)}}
 
-    /* 展开态通知浮层（展示后飞入“日志”页签） */
+    /* 展开态通知浮层（展示后飞入“运行日志”页签） */
     .notice-layer{position:fixed;inset:0;z-index:2147483647;pointer-events:none}
     .notice-toast{position:fixed;pointer-events:auto;cursor:pointer;display:flex;align-items:center;gap:8px;max-width:min(680px,calc(100vw - 64px));padding:8px 14px;border-radius:14px;font-size:12.5px;font-weight:500;line-height:1.45;color:var(--bubble-fg);background:var(--bubble-bg);backdrop-filter:blur(24px) saturate(220%);-webkit-backdrop-filter:blur(24px) saturate(220%);border:1px solid var(--bubble-border);box-shadow:var(--bubble-shadow);word-break:break-word;transform-origin:center center;animation:noticeIn .26s cubic-bezier(.22,1,.36,1) forwards;transition:transform .54s cubic-bezier(.5,.02,.24,1),opacity .48s cubic-bezier(.4,0,.2,1)}
     .notice-toast.kind-ok{border-color:var(--bubble-ok-border);background:var(--bubble-ok-bg);color:var(--bubble-ok-fg)}

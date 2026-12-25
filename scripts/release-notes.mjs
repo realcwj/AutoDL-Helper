@@ -78,7 +78,6 @@ function main() {
   const channelLabelEn = opts.channel === 'alpha' ? 'Alpha (every commit)' : tag === 'latest' ? 'Stable (Latest)' : `Stable (${tag})`;
   const updateChannelTag = opts.channel === 'alpha' ? 'alpha' : 'latest';
   const installUrl = `${repoUrl}/releases/download/${updateChannelTag}/autodl-helper.user.js`;
-  const assetUrl = `${repoUrl}/releases/download/${tag}/autodl-helper.user.js`;
 
   const commits = opts.from === 'NONE' ? [] : collectCommits(opts.from, opts.to, repoUrl);
   const changelogLines = commits.length
@@ -98,7 +97,6 @@ function main() {
     `> **更新日期 / Date (UTC+8):** \`${dateStr}\` · **提交 / Commit:** [\`${sha}\`](${repoUrl}/commit/${sha})`,
     `>`,
     `> **[一键安装或更新 / One-click Install or Update](${installUrl})**`,
-    `> **[当前 Release 文件 / This Release Asset](${assetUrl})**`,
     '',
     '---',
     '',

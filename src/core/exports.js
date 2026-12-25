@@ -1,4 +1,4 @@
-  // 无需构建即可在 Node 中测试业务逻辑；浏览器执行从此处开始。
+  // 导出核心函数供 Node 单元测试加载；浏览器执行从后续模块开始。
   if (typeof module === 'object' && module.exports) {
     module.exports = { VERSION, SCRIPT_VERSION, CHANNEL, BUILD_SHA, NAME, DEFAULT_SETTINGS, LOG_MAX_ENTRIES, I18N, detectBrowserLang, resolveLang, setLang, tr, Api, ApiError, Engine, fresh, compareVersion, matchesMachine, sortMachines, createPayload,
       cloneSourceConfig, cloneTargetConfig, clonePayload, cloneDataReady, applyCloneFilters,

@@ -4,7 +4,7 @@
 
 ![Version](https://img.shields.io/badge/version-1.1.0-2563eb)
 
-**AutoDL Helper** is a Tampermonkey userscript for standard [AutoDL](https://www.autodl.com/) container instances, providing multi-instance GPU startup, filtered new-instance creation, instance cloning, refresh recovery, bilingual Chinese/English UI, and desktop/sound notifications. It renders a fixed-size floating panel using real SVG SDF liquid-glass edge refraction and RGB chromatic dispersion (with automatic frosted-glass fallback on browsers without SVG `backdrop-filter`), inline Bootstrap Icons, and adaptive light/dark system themes.
+**AutoDL Helper** is a Tampermonkey userscript for standard [AutoDL](https://www.autodl.com/) container instances, providing multi-instance GPU startup, filtered new-instance creation, instance cloning, refresh recovery, bilingual Chinese/English UI, and desktop/sound notifications. It renders a fixed-size floating panel using SVG SDF liquid-glass edge refraction and RGB chromatic dispersion (with automatic frosted-glass fallback on browsers without SVG `backdrop-filter`), inline Bootstrap Icons, and adaptive light/dark system themes.
 
 ## Installation
 
@@ -47,7 +47,7 @@ Source modules are organized under `src/` (`config/`, `core/`, `runtime/`, `ui/`
 
 ```bash
 npm run build        # Build stable channel (update URL -> latest)
-npm run build:alpha  # Build alpha channel (update URL -> alpha, version <nextPatch>-alpha.<seq>)
+npm run build:alpha  # Build alpha channel (update URL -> alpha, sequence auto-syncs to remote alpha + 1)
 npm run check        # Build and run syntax check
 npm test             # Build and run tests/core.test.cjs
 ```

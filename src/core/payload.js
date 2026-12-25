@@ -37,7 +37,7 @@
     return { ...c, expandGb };
   }
   function applyCloneFilters(sourceConfig, filters) {
-    if (!filters) return sourceConfig; // 兼容已保存的旧版克隆任务。
+    if (!filters) return sourceConfig; // 未指定目标筛选时直接沿用源实例配置。
     const c = { ...sourceConfig, gpus: [...filters.gpus], gpuCount: filters.gpuCount,
       driver: { ...filters.driver }, minExpandGb: filters.minExpandGb, minMemoryGb: filters.minMemoryGb || 0,
       expandGb: Math.max(sourceConfig.expandGb, filters.expandGb) };
