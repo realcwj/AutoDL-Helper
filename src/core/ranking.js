@@ -53,10 +53,12 @@
       }
     }
     const maxFp16 = items.reduce((mx, it) => Math.max(mx, it.fp16 || 0), 0) || 1;
+    const maxFp32 = items.reduce((mx, it) => Math.max(mx, it.fp32 || 0), 0) || 1;
     return {
       updatedAt: String(raw.updatedAt || '').trim(),
       items,
       maxFp16,
+      maxFp32,
       resolve(gpuName) {
         const clean = String(gpuName || '').trim();
         if (!clean) return null;
@@ -394,6 +396,7 @@
       return b.idleGpus - a.idleGpus || b.totalGpus - a.totalGpus || a.name.localeCompare(b.name);
     });
     const maxFp16 = Math.max(manifest?.maxFp16 || 0, items.reduce((mx, it) => Math.max(mx, it.fp16 || 0), 0), 1);
+    const maxFp32 = Math.max(manifest?.maxFp32 || 0, items.reduce((mx, it) => Math.max(mx, it.fp32 || 0), 0), 1);
     let listedModels = 0, totalIdleGpus = 0, totalGpus = 0;
     let minHourlyModel = null, bestVramModel = null;
     for (const it of items) {
@@ -413,6 +416,7 @@
     }
     return {
       maxFp16,
+      maxFp32,
       items,
       stats: { totalModels: items.length, listedModels, totalIdleGpus, totalGpus, minHourlyModel, bestVramModel },
       availableRegions: regionOrder,

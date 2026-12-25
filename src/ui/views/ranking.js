@@ -13,7 +13,7 @@
     gpuSummaries: [],
     machines: [],
     machineTags: [],
-    aggregated: { maxFp16: 756, items: [], stats: { totalModels: 0, listedModels: 0, totalIdleGpus: 0, totalGpus: 0, minHourlyModel: null, bestVramModel: null }, availableRegions: [], availableTags: [] },
+    aggregated: { maxFp16: 756, maxFp32: 126, items: [], stats: { totalModels: 0, listedModels: 0, totalIdleGpus: 0, totalGpus: 0, minHourlyModel: null, bestVramModel: null }, availableRegions: [], availableTags: [] },
     search: '',
     category: 'all',
     onlyInStock: false,
@@ -406,7 +406,9 @@
     const isOpen = rankState.expanded.has(item.id);
     const isMember = rankState.priceMode === 'member';
     const maxFp16 = rankState.aggregated.maxFp16 || 756;
-    const pct = item.fp16 > 0 ? Math.max(3, Math.min(100, Math.round((item.fp16 / maxFp16) * 100))) : 0;
+    const maxFp32 = rankState.aggregated.maxFp32 || 126;
+    const pct16 = item.fp16 > 0 ? Math.max(3, Math.min(100, Math.round((item.fp16 / maxFp16) * 100))) : 0;
+    const pct32 = item.fp32 > 0 ? Math.max(3, Math.min(100, Math.round((item.fp32 / maxFp32) * 100))) : 0;
     const stockText = !rankState.marketLoaded
       ? '—'
       : item.listed
@@ -420,14 +422,20 @@
       el('span', { class: 'rank-name' }, item.name),
       el('span', { class: 'rank-chip' }, item.vramGb > 0 ? `${item.vramGb} GB` : tr('rankVramCpu')),
       ...(item.arch ? [el('span', { class: 'rank-chip' }, item.arch)] : []),
+      ...(item.regionCount > 0 ? [el('span', { class: 'rank-chip' }, tr('rankRegionCount', { n: item.regionCount }))] : []),
       ...(item.unranked ? [el('span', { class: 'rank-chip' }, tr('rankUnrankedBadge'))] : []),
       ...(item.tags || []).slice(0, 3).map(t => el('span', { class: 'rank-chip tag' }, t)));
-    const fpLabel = item.fp16Label || (item.fp16 > 0 ? `${item.fp16} TFLOPS` : '');
-    const subRow = el('div', { class: 'rank-sub-row' },
-      el('div', { class: 'rank-meter-wrap' },
-        ...(item.fp16 > 0 ? [el('div', { class: 'rank-meter' }, el('span', { style: `width:${pct}%` }))] : []),
-        ...(fpLabel ? [el('span', { class: 'rank-fp-text' }, `${tr('rankFp16Label')} ${fpLabel}`)] : []),
-        ...(item.regionCount > 0 ? [el('span', { class: 'rank-fp-text' }, tr('rankRegionCount', { n: item.regionCount }))] : [])));
+    const fp16Text = item.fp16Label || (item.fp16 > 0 ? `${item.fp16}` : '—');
+    const fp32Text = item.fp32Label || (item.fp32 > 0 ? `${item.fp32}` : '—');
+    const buildMetricBar = (shortLbl, fullTitle, valText, pct, variant) =>
+      el('div', { class: `rank-metric-col ${variant}` },
+        el('div', { class: 'rank-metric-head' },
+          el('span', { class: 'rank-metric-lbl', title: fullTitle }, shortLbl),
+          el('span', { class: 'rank-metric-val', title: valText }, valText)),
+        el('div', { class: 'rank-meter' }, el('span', { style: `width:${pct}%` })));
+    const subRow = el('div', { class: 'rank-metrics-grid' },
+      buildMetricBar('FP16', tr('rankFp16Label'), fp16Text, pct16, 'is-fp16'),
+      buildMetricBar('FP32', tr('rankFp32Label'), fp32Text, pct32, 'is-fp32'));
     const headBtn = el('button', {
       type: 'button',
       class: 'rank-head',

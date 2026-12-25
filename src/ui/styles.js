@@ -470,7 +470,7 @@
     .rank-card:hover{border-color:var(--focus-border)}
     .rank-card.is-unlisted{opacity:.76}
     .rank-card.is-open{border-color:var(--focus-border)}
-    .rank-head{width:100%;display:grid;grid-template-columns:48px minmax(0,1fr) auto 18px;align-items:center;gap:10px;padding:10px 13px;border:0;border-radius:0;box-shadow:none;background:transparent;color:var(--fg);text-align:left;transition:background-color .15s ease}
+    .rank-head{width:100%;display:grid;grid-template-columns:46px minmax(0,1fr) 108px 16px;align-items:center;gap:10px;padding:10px 13px;border:0;border-radius:0;box-shadow:none;background:transparent;color:var(--fg);text-align:left;transition:background-color .15s ease}
     .rank-head:hover:not(:disabled){background:var(--well);border-color:transparent}
     .rank-head:active:not(:disabled){transform:none}
     .rank-head:focus-visible{box-shadow:inset 0 0 0 2px var(--focus-border)}
@@ -490,12 +490,15 @@
     .rank-name{font-size:13.5px;font-weight:650;color:var(--fg-strong);letter-spacing:-.01em}
     .rank-chip{display:inline-flex;align-items:center;padding:1px 7px;border-radius:9999px;font-size:10.5px;font-weight:550;background:var(--well);border:1px solid var(--well-border);color:var(--fg-muted);white-space:nowrap;font-variant-numeric:tabular-nums}
     .rank-chip.tag{background:var(--accent-blue-bg);border-color:var(--accent-blue-border);color:var(--accent-blue)}
-    .rank-sub-row{display:flex;align-items:center;gap:10px;min-width:0}
-    .rank-meter-wrap{display:flex;align-items:center;gap:7px;min-width:0;flex:1 1 200px;max-width:340px}
-    .rank-meter{flex:1;min-width:48px;height:5px;border-radius:9999px;background:var(--well-border);overflow:hidden}
+    .rank-metrics-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;width:100%;margin-top:2px}
+    .rank-metric-col{display:flex;flex-direction:column;gap:3px;min-width:0}
+    .rank-metric-head{display:flex;align-items:baseline;justify-content:space-between;gap:6px;min-width:0;line-height:1.2}
+    .rank-metric-lbl{flex:none;font-size:10px;font-weight:700;letter-spacing:.03em;color:var(--fg-subtle)}
+    .rank-metric-val{min-width:0;font-size:10.5px;color:var(--fg-muted);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .rank-meter{width:100%;height:6px;border-radius:9999px;background:var(--well-border);overflow:hidden}
     .rank-meter > span{display:block;height:100%;border-radius:9999px;background:linear-gradient(90deg,#3b82f6,#6366f1)}
-    .rank-fp-text{font-size:11px;color:var(--fg-subtle);white-space:nowrap;font-variant-numeric:tabular-nums;overflow:hidden;text-overflow:ellipsis}
-    .rank-stats{display:flex;flex-direction:column;align-items:flex-end;gap:3px;white-space:nowrap}
+    .rank-metric-col.is-fp32 .rank-meter > span{background:linear-gradient(90deg,#10b981,#06b6d4)}
+    .rank-stats{width:108px;display:flex;flex-direction:column;align-items:flex-end;gap:3px;white-space:nowrap;overflow:hidden}
     .rank-price{font-size:13.5px;font-weight:700;color:var(--accent-blue);font-variant-numeric:tabular-nums;line-height:1.2}
     .rank-price small{font-size:10.5px;font-weight:500;color:var(--fg-subtle)}
     .rank-stock-pill{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:9999px;font-size:11px;font-weight:600;background:var(--neutral-bg);border:1px solid var(--neutral-border);color:var(--neutral-fg);font-variant-numeric:tabular-nums}

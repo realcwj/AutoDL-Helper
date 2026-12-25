@@ -25,7 +25,7 @@
       "aliases": ["RTX PRO 6000 Max-Q", "PRO 6000 MaxQ"],
       "realIdentity": "NVIDIA RTX PRO 6000 Blackwell Max-Q（300W 节能工作站版）",
       "info": "保留完整 96GB GDDR7 ECC 与 1.79 TB/s 带宽，TDP 减半至 300W，AI 3,511 TOPS（约为满血版 87%）。",
-      "metrics": { "arch": "Blackwell", "vramGb": 96, "fp16": 440, "fp16Label": "~440 (3511 TOPS)", "fp32": 110, "fp32Label": "110.0" }
+      "metrics": { "arch": "Blackwell", "vramGb": 96, "fp16": 440, "fp16Label": "~440 (3511 TOPS, 估算)", "fp32": 110, "fp32Label": "110.0" }
     },
     {
       "rank": 4,
@@ -34,7 +34,7 @@
       "aliases": ["RTX PRO 6000D"],
       "realIdentity": "NVIDIA RTX PRO 6000D Blackwell（84GB 中国特供合规版）",
       "info": "GB202 核心（19,968 CUDA），448-bit 位宽 84GB GDDR7（1.57 TB/s），TDP 600W，算力约为满血版 77%。",
-      "metrics": { "arch": "Blackwell", "vramGb": 84, "fp16": 388, "fp16Label": "~388 (est.)", "fp32": 97.04, "fp32Label": "97.04" }
+      "metrics": { "arch": "Blackwell", "vramGb": 84, "fp16": 388, "fp16Label": "~388 (估算)", "fp32": 97.04, "fp32Label": "97.04" }
     },
     {
       "rank": 5,
@@ -110,7 +110,7 @@
       "name": "vGPU-48GB-425W",
       "realIdentity": "高置信推断：魔改 48GB 显存版 RTX 4090D（425W TDP）",
       "info": "平台未标算力（N/A）；后缀 425W 与 RTX 4090D 官方 TDP 一致，定价略低于 vGPU-48GB，宿主机同为 Xeon 8470Q / 8481C。",
-      "metrics": { "arch": "Ada Lovelace (inferred)", "vramGb": 48, "fp16": 147, "fp16Label": "~147 (est.)", "fp32": 73.54, "fp32Label": "~73.54" }
+      "metrics": { "arch": "Ada Lovelace (inferred)", "vramGb": 48, "fp16": 147, "fp16Label": "~147 (估算)", "fp32": 73.54, "fp32Label": "~73.54 (估算)" }
     },
     {
       "rank": 14,
@@ -144,7 +144,7 @@
       "name": "vGPU-32GB",
       "realIdentity": "魔改 32GB 显存版 RTX 4080 SUPER（AD103 核心）",
       "info": "平台单精 52.22 TFLOPS 与 RTX 4080 SUPER 官方规格完全一致，社区实测确认为 32GB 显存魔改版，支持 BF16/FP8。",
-      "metrics": { "arch": "Ada Lovelace", "vramGb": 32, "fp16": 103, "fp16Label": "~103 Tensor", "fp32": 52.22, "fp32Label": "52.22" }
+      "metrics": { "arch": "Ada Lovelace", "vramGb": 32, "fp16": 103, "fp16Label": "~103 Tensor (估算)", "fp32": 52.22, "fp32Label": "52.22" }
     },
     {
       "rank": 18,
@@ -168,7 +168,7 @@
       "name": "vGPU-48GB-350W",
       "realIdentity": "推断：魔改 48GB 显存版 RTX 3090（350W TDP）",
       "info": "平台未标算力（N/A）；350W 与 RTX 3090 TDP 一致且多配 Xeon 8260，显存性价比突出，建议租用后实测确认。",
-      "metrics": { "arch": "Ampere (inferred)", "vramGb": 48, "fp16": 71, "fp16Label": "N/A (ref ~71)", "fp32": 35.58, "fp32Label": "N/A (ref ~35.6)" }
+      "metrics": { "arch": "Ampere (inferred)", "vramGb": 48, "fp16": 71, "fp16Label": "~71 (参考估算)", "fp32": 35.58, "fp32Label": "~35.6 (参考估算)" }
     },
     {
       "rank": 21,
