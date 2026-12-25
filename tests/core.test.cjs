@@ -3,7 +3,9 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { Api, ApiError, Engine, fresh, compareVersion, sortMachines, createPayload, groupRegions,
   flattenImages, regionalGpuOptions, availableDrivers, instanceDisplay, cloneSourceConfig, clonePayload, cloneDataReady, applyCloneFilters,
-  isGpuRunning, serverChanUrl, validateNew, canRemoveTask, removeTask, priceRange, matchesPrice } = require('../autodl-helper.user.js');
+  isGpuRunning, validateNew, canRemoveTask, removeTask, priceRange, matchesPrice,
+  I18N, detectBrowserLang, resolveLang, setLang, tr,
+  normalizeSettings, buildExportData, applyImportedConfig } = require('../autodl-helper.user.js');
 const copy = x => JSON.parse(JSON.stringify(x));
 const GB = 1024 ** 3;
 const config = () => ({ gpus: ['RTX 4090D', 'RTX 4090'], regions: [{ name: '北京', signs: ['bj'] }, { name: '西北', signs: ['west'] }],
@@ -301,11 +303,6 @@ test('HTTP 500、解析失败和网络失败标记结果不确定', async () => 
     await assert.rejects(api.powerOn('a', 'account'), error => error.uncertain === true);
   }
 });
-test('Server酱兼容 Turbo 和 SC3，拒绝任意 URL 或注入内容', () => {
-  assert.equal(serverChanUrl('SCT123abc'), 'https://sctapi.ftqq.com/SCT123abc.send');
-  assert.equal(serverChanUrl('sctp123tabc'), 'https://123.push.ft07.com/send/sctp123tabc.send');
-  assert.throws(() => serverChanUrl('SCTabc/../../bad'));
-});
 test('任务配置拒绝空镜像、非法数量和驱动版本', () => {
   assert.doesNotThrow(() => validateNew(config()));
   for (const change of [{ gpuCount: 0 }, { expandGb: -1 }, { image: null }, { driver: { mode: 'minimum', value: 'oops' } }]) {
@@ -474,4 +471,158 @@ test('报价超出区间或预览失败时不创建，报价期间取消也不�
     assert.equal(f.calls.filter(c => c[0] === 'create').length, 0);
     assert.equal(f.read().tasks[0].intent, undefined);
   }
+});
+
+test('所有文案同时具备非空中英文版本且占位符一致', () => {
+  const placeholders = s => [...String(s).matchAll(/\{(\w+)\}/g)].map(m => m[1]).sort();
+  const keys = Object.keys(I18N);
+  assert.ok(keys.length > 50);
+  for (const key of keys) {
+    const entry = I18N[key];
+    assert.equal(typeof entry.zh, 'string', `${key}.zh 缺失`);
+    assert.equal(typeof entry.en, 'string', `${key}.en 缺失`);
+    assert.ok(entry.zh.trim().length > 0, `${key}.zh 为空`);
+    assert.ok(entry.en.trim().length > 0, `${key}.en 为空`);
+    assert.deepEqual(placeholders(entry.en), placeholders(entry.zh), `${key} 占位符不一致`);
+  }
+});
+
+test('语言检测与手动覆盖遵循浏览器语言和设置优先级', () => {
+  assert.equal(detectBrowserLang({ languages: ['zh-CN', 'en-US'], language: 'en-US' }), 'zh');
+  assert.equal(detectBrowserLang({ languages: ['zh-TW'] }), 'zh');
+  assert.equal(detectBrowserLang({ languages: ['en-US'] }), 'en');
+  assert.equal(detectBrowserLang({ language: 'ja-JP' }), 'en');
+  assert.equal(detectBrowserLang({}), 'zh');
+  assert.equal(resolveLang('auto', { language: 'en-US' }), 'en');
+  assert.equal(resolveLang('auto', { language: 'zh-CN' }), 'zh');
+  assert.equal(resolveLang('zh', { language: 'en-US' }), 'zh');
+  assert.equal(resolveLang('en', { language: 'zh-CN' }), 'en');
+  assert.equal(resolveLang(undefined, { language: 'en-GB' }), 'en');
+  try {
+    setLang('en');
+    assert.equal(instanceDisplay({ status: 'running', start_mode: 'non_gpu' }).mode, 'No-GPU mode');
+    assert.equal(tr('appName'), 'AutoDL Helper');
+    assert.throws(() => validateNew({ ...config(), gpuCount: 0 }), /positive integer/);
+  } finally {
+    setLang('zh');
+  }
+  assert.equal(instanceDisplay({ status: 'running', start_mode: 'non_gpu' }).mode, '无卡模式');
+});
+
+test('调试模式下抢新实例只读查库存与报价，跳过真实下单并模拟成功', async () => {
+  const f = fixture([newTask('dry')]);
+  await f.update(s => { s.settings.debugMode = true; });
+  await f.engine.tick();
+  const names = f.calls.map(c => c[0]);
+  assert.ok(names.includes('instances') && names.includes('machines') && names.includes('quote'));
+  assert.equal(names.includes('create'), false);
+  const saved = f.read().tasks[0];
+  assert.equal(saved.status, 'success');
+  assert.equal(saved.simulated, true);
+  assert.equal(saved.intent, null);
+  assert.equal(saved.instanceUuid, 'DEBUG-DRY-RUN');
+  assert.deepEqual(saved.quote, { gpuHourlyMilli: 3960, diskDailyMilli: 2500 });
+  assert.equal(f.read().events[0].simulated, true);
+  assert.match(f.read().logs[0].text, /调试模拟/);
+});
+
+test('调试模式下无符合条件库存或超价时保持监控，不误报模拟成功', async () => {
+  const f = fixture([newTask('wait')], { machines: async () => [] });
+  await f.update(s => { s.settings.debugMode = true; });
+  await f.engine.tick();
+  assert.equal(f.read().tasks[0].status, 'active');
+  assert.equal(f.read().events.length, 0);
+
+  const t = newTask('expensive'); t.config.maxGpuPriceYuan = 1.5;
+  const f2 = fixture([t], { quote: async () => ({ gpuHourlyMilli: 4000, diskDailyMilli: 0 }) });
+  await f2.update(s => { s.settings.debugMode = true; });
+  await f2.engine.tick();
+  assert.equal(f2.calls.some(c => c[0] === 'create'), false);
+  assert.equal(f2.read().tasks[0].status, 'active');
+});
+
+test('调试模式下克隆、开机、无卡转 GPU、重试均跳过变更请求并模拟成功', async () => {
+  const fClone = fixture([cloneTask()], { instances: async () => [{ ...sourceRow(), status: 'running', start_mode: 'gpu' }],
+    machines: async () => [machine({ machine_id: 'target', max_instance_disk_size: 100 * GB })] });
+  await fClone.update(s => { s.settings.debugMode = true; });
+  await fClone.engine.tick();
+  assert.equal(fClone.calls.some(c => ['powerOff', 'clone'].includes(c[0])), false);
+  assert.equal(fClone.calls.some(c => c[0] === 'snapshot'), true);
+  assert.equal(fClone.calls.some(c => c[0] === 'quote'), true);
+  assert.equal(fClone.read().tasks[0].simulated, true);
+
+  for (const row of [
+    { uuid: 'a', status: 'shutdown' },
+    { uuid: 'a', status: 'running', start_mode: 'non_gpu' }
+  ]) {
+    const f = fixture([existing('a')], { instances: async () => [row] });
+    await f.update(s => { s.settings.debugMode = true; });
+    await f.engine.tick();
+    assert.equal(f.calls.some(c => ['powerOn', 'powerOff'].includes(c[0])), false);
+    assert.equal(f.read().tasks[0].status, 'success');
+    assert.equal(f.read().tasks[0].simulated, true);
+  }
+
+  const tc = cloneTask(); tc.instanceUuid = 'c1';
+  const fRetry = fixture([tc], { instances: async () => [{ uuid: 'c1', status: 'created_clone_failed' }] });
+  await fRetry.update(s => { s.settings.debugMode = true; });
+  await fRetry.engine.tick();
+  assert.equal(fRetry.calls.some(c => c[0] === 'retryClone'), false);
+  assert.equal(fRetry.read().tasks[0].simulated, true);
+
+  const ti = newTask('n1'); ti.instanceUuid = 'n1';
+  const fInit = fixture([ti], { instances: async () => [{ uuid: 'n1', status: 'create_failed' }] });
+  await fInit.update(s => { s.settings.debugMode = true; });
+  await fInit.engine.tick();
+  assert.equal(fInit.calls.some(c => c[0] === 'init'), false);
+  assert.equal(fInit.read().tasks[0].simulated, true);
+});
+
+test('调试模式下开启模拟库存可跳过无货与报价等待直接模拟成功，非调试模式下无效', async () => {
+  const fNew = fixture([newTask('mock-new')], { machines: async () => [], quote: async () => { throw new Error('不应报价'); } });
+  await fNew.update(s => { s.settings.debugMode = true; s.settings.debugMockStock = true; });
+  await fNew.engine.tick();
+  assert.equal(fNew.calls.some(c => ['machines', 'quote', 'create'].includes(c[0])), false);
+  assert.equal(fNew.read().tasks[0].status, 'success');
+  assert.equal(fNew.read().tasks[0].simulated, true);
+  assert.equal(fNew.read().tasks[0].instanceUuid, 'DEBUG-DRY-RUN');
+  assert.match(fNew.read().logs[0].text, /模拟有库存/);
+
+  const fClone = fixture([cloneTask()], { instances: async () => [{ ...sourceRow(), status: 'running', start_mode: 'gpu' }], machines: async () => [] });
+  await fClone.update(s => { s.settings.debugMode = true; s.settings.debugMockStock = true; });
+  await fClone.engine.tick();
+  assert.equal(fClone.calls.some(c => ['powerOff', 'machines', 'quote', 'clone'].includes(c[0])), false);
+  assert.equal(fClone.read().tasks[0].status, 'success');
+  assert.equal(fClone.read().tasks[0].simulated, true);
+
+  const fSafe = fixture([newTask('no-bypass')], { machines: async () => [] });
+  await fSafe.update(s => { s.settings.debugMode = false; s.settings.debugMockStock = true; });
+  await fSafe.engine.tick();
+  assert.equal(fSafe.calls.some(c => c[0] === 'machines'), true);
+  assert.equal(fSafe.read().tasks[0].status, 'active');
+  assert.equal(fSafe.read().events.length, 0);
+});
+
+test('配置导出与导入支持 JSON 往返、校验非法值并保护待核对任务', () => {
+  const src = { ...fresh(), settings: { intervalSeconds: 15, sound: true, desktop: false, language: 'en', debugMode: true, debugMockStock: true },
+    tasks: [existing('e1'), newTask('n1')] };
+  const exported = buildExportData(src, '2026-12-25T00:00:00.000Z');
+  assert.equal(exported.format, 'autodl-helper-config');
+  assert.equal(exported.version, 1);
+  assert.equal(exported.tasks.length, 2);
+  assert.equal(JSON.stringify(exported).includes('token'), false);
+
+  const dst = fresh();
+  dst.tasks.push({ ...newTask('n1'), intent: { at: 123, machineId: 'm-keep' } });
+  const res = applyImportedConfig(dst, exported, 999);
+  assert.deepEqual(res, { added: 1, updated: 0, kept: 1 });
+  assert.deepEqual(dst.settings, exported.settings);
+  assert.equal(dst.tasks.find(t => t.id === 'n1').intent.machineId, 'm-keep');
+  assert.equal(dst.tasks.some(t => t.id === 'e1'), true);
+  assert.equal(dst.logs.length, 1);
+
+  assert.throws(() => applyImportedConfig(fresh(), null));
+  assert.throws(() => applyImportedConfig(fresh(), { format: 'wrong', settings: {} }));
+  assert.throws(() => applyImportedConfig(fresh(), { settings: { intervalSeconds: 2 } }));
+  assert.throws(() => applyImportedConfig(fresh(), { tasks: [{ id: 'bad', kind: 'new', name: 'x', account: 'a', status: 'active', config: {} }] }));
 });
