@@ -1,3 +1,51 @@
+  const DARK_VARS = `
+    --fg:#f5f7fb;--fg-strong:#ffffff;--fg-body:rgba(245,248,255,.94);--fg-muted:rgba(226,232,245,.76);--fg-subtle:rgba(214,224,240,.64);--placeholder:rgba(205,216,235,.46);
+    --panel-bg:radial-gradient(260px circle at var(--lg-mx,22%) var(--lg-my,8%),rgba(255,255,255,.18),transparent 70%),radial-gradient(ellipse 85% 42% at 14% 0%,rgba(255,255,255,.14),transparent 60%),radial-gradient(ellipse 65% 48% at 92% 96%,rgba(56,145,255,.24),transparent 66%),linear-gradient(155deg,rgba(16,20,30,.64) 0%,rgba(10,13,20,.56) 100%);
+    --panel-filter:blur(24px) saturate(210%) brightness(.95);
+    --panel-border:rgba(255,255,255,.32);
+    --panel-shadow:inset 0 1.5px 1px rgba(255,255,255,.5),inset 0 -1.5px 1px rgba(255,255,255,.1),inset 1.5px 0 1px rgba(255,255,255,.24),inset -1.5px 0 1px rgba(120,190,255,.22),0 0 0 1px rgba(0,0,0,.36),0 26px 64px rgba(0,0,0,.5);
+    --edge-top:rgba(16,20,30,.86);--edge-mid:rgba(16,20,30,.5);
+    --divider:rgba(255,255,255,.12);
+    --scroll-thumb:rgba(255,255,255,.32);--scroll-thumb-hover:rgba(255,255,255,.48);
+    --surface:rgba(16,20,30,.58);--surface-border:rgba(255,255,255,.2);--surface-shadow:inset 0 1px 0 rgba(255,255,255,.24),0 6px 18px rgba(0,0,0,.2);
+    --well:rgba(0,0,0,.22);--well-border:rgba(255,255,255,.13);
+    --btn-bg:linear-gradient(180deg,rgba(255,255,255,.14),rgba(255,255,255,.06));--btn-bg-hover:linear-gradient(180deg,rgba(255,255,255,.24),rgba(255,255,255,.12));--btn-border:rgba(255,255,255,.2);--btn-border-hover:rgba(255,255,255,.34);--btn-fg:#f8fafc;
+    --btn-shadow:inset 0 1px 0 rgba(255,255,255,.24),0 2px 6px rgba(0,0,0,.2);
+    --danger-bg:rgba(255,69,58,.18);--danger-bg-hover:rgba(255,69,58,.3);--danger-border:rgba(255,95,86,.42);--danger-border-hover:rgba(255,115,106,.6);--danger-fg:#ff9a92;--danger-fg-hover:#ffc0ba;
+    --primary-bg:linear-gradient(160deg,rgba(48,148,255,.92),rgba(10,104,230,.86));--primary-bg-hover:linear-gradient(160deg,rgba(68,160,255,.96),rgba(20,118,242,.92));--primary-border:rgba(155,212,255,.5);--primary-shadow:inset 0 1px 0 rgba(255,255,255,.42),0 6px 18px rgba(10,112,245,.36);--primary-shadow-hover:inset 0 1px 0 rgba(255,255,255,.5),0 8px 22px rgba(10,112,245,.46);
+    --tabs-bg:rgba(0,0,0,.24);--tabs-border:rgba(255,255,255,.12);--tabs-shadow:inset 0 1px 2px rgba(0,0,0,.28);--tab-fg:rgba(235,242,255,.76);--tab-hover-bg:rgba(255,255,255,.1);--tab-active-bg:linear-gradient(180deg,rgba(255,255,255,.24),rgba(255,255,255,.12));--tab-active-fg:#ffffff;--tab-active-shadow:inset 0 1px 0 rgba(255,255,255,.36),0 2px 10px rgba(0,0,0,.28);
+    --input-bg:rgba(0,0,0,.24);--input-bg-focus:rgba(0,0,0,.38);--input-border:rgba(255,255,255,.18);--opt-bg:#1c222e;
+    --menu-bg:linear-gradient(155deg,rgba(32,39,54,.86),rgba(20,25,36,.82));--menu-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 0 0 1px rgba(0,0,0,.42),0 16px 36px rgba(0,0,0,.48);
+    --focus-border:rgba(100,210,255,.78);--focus-ring:rgba(100,210,255,.22);
+    --check-bg:rgba(0,0,0,.28);--check-border:rgba(255,255,255,.32);
+    --switch-bg:rgba(255,255,255,.22);--switch-border:rgba(255,255,255,.18);--switch-thumb-shadow:0 2px 6px rgba(0,0,0,.32);
+    --chip-sel-bg:rgba(10,132,255,.28);--chip-sel-border:rgba(110,214,255,.6);--chip-sel-fg:#cceeff;--chip-sel-shadow:inset 0 1px 0 rgba(255,255,255,.28);
+    --step-bg:rgba(10,132,255,.28);--step-border:rgba(110,214,255,.42);--step-fg:#9be0ff;
+    --accent-blue:#9adfff;--accent-blue-bg:rgba(100,210,255,.18);--accent-blue-border:rgba(100,210,255,.38);
+    --accent-green:#96f2ae;--dot-green:#34c759;--accent-green-bg:rgba(52,199,89,.2);--accent-green-border:rgba(52,199,89,.42);
+    --accent-amber:#ffe885;--dot-amber:#ffd60a;--accent-amber-bg:rgba(255,214,10,.18);--accent-amber-border:rgba(255,214,10,.42);
+    --accent-red:#ffa8a2;--dot-red:#ff453a;--accent-red-bg:rgba(255,69,58,.2);--accent-red-border:rgba(255,69,58,.44);
+    --neutral-bg:rgba(255,255,255,.12);--neutral-border:rgba(255,255,255,.18);--neutral-fg:rgba(240,245,255,.84);
+    --card-bg:rgba(255,255,255,.065);--card-border:rgba(255,255,255,.15);
+    --card-active-bg:linear-gradient(155deg,rgba(24,84,140,.32),rgba(255,255,255,.05));--card-active-border:rgba(110,214,255,.38);
+    --card-success-bg:linear-gradient(155deg,rgba(28,108,58,.34),rgba(255,255,255,.05));--card-success-border:rgba(52,199,89,.46);
+    --card-cancel-bg:rgba(255,255,255,.05);--card-cancel-border:rgba(255,255,255,.14);
+    --card-recon-bg:linear-gradient(155deg,rgba(112,86,24,.34),rgba(255,255,255,.05));--card-recon-border:rgba(255,214,10,.46);
+    --empty-bg:rgba(255,255,255,.05);--empty-border:rgba(255,255,255,.18);
+    --bubble-bg:linear-gradient(155deg,rgba(36,42,58,.62),rgba(20,24,34,.52));--bubble-border:rgba(255,255,255,.26);--bubble-fg:#f8fafc;--bubble-shadow:inset 0 1.5px 1px rgba(255,255,255,.36),0 12px 32px rgba(0,0,0,.38);
+    --bubble-ok-bg:linear-gradient(155deg,rgba(24,78,48,.66),rgba(14,44,28,.54));--bubble-ok-border:rgba(52,199,89,.52);--bubble-ok-fg:rgba(232,255,240,.98);
+    --bubble-info-bg:linear-gradient(155deg,rgba(20,58,108,.86),rgba(14,38,76,.78));
+    --bubble-warn-bg:linear-gradient(155deg,rgba(88,68,22,.66),rgba(48,36,12,.54));--bubble-warn-border:rgba(255,214,10,.48);--bubble-warn-fg:rgba(255,246,208,.98);
+    --bubble-err-bg:linear-gradient(155deg,rgba(98,32,36,.68),rgba(52,16,20,.56));--bubble-err-border:rgba(255,69,58,.58);--bubble-err-fg:rgba(255,232,230,.98);
+    --fab-bg:radial-gradient(circle at 28% 22%,rgba(255,255,255,.42),rgba(255,255,255,0) 54%),radial-gradient(circle at 78% 82%,rgba(80,170,255,.26),transparent 58%),linear-gradient(155deg,rgba(48,56,74,.32),rgba(18,22,30,.24));
+    --fab-bg-hover:radial-gradient(circle at 28% 22%,rgba(255,255,255,.54),rgba(255,255,255,0) 56%),radial-gradient(circle at 78% 82%,rgba(80,170,255,.34),transparent 60%),linear-gradient(155deg,rgba(58,68,90,.42),rgba(22,28,38,.32));
+    --fab-filter:blur(18px) saturate(230%) brightness(1.04);
+    --fab-border:rgba(255,255,255,.34);--fab-border-hover:rgba(255,255,255,.5);--fab-fg:#ffffff;
+    --fab-shadow:inset 0 1.5px 1.5px rgba(255,255,255,.56),inset 0 -2px 6px rgba(0,0,0,.28),0 14px 36px rgba(0,0,0,.42);
+    --fab-shadow-hover:inset 0 1.5px 1.5px rgba(255,255,255,.68),inset 0 -2px 6px rgba(0,0,0,.28),0 18px 44px rgba(0,0,0,.5);
+    --fab-rim:rgba(24,28,38,.86);
+    --close-bg:rgba(255,255,255,.1);--close-bg-hover:rgba(255,255,255,.24);--close-border:rgba(255,255,255,.2);
+  `;
   const style = el('style', {}, `
     :host{
       all:initial;
@@ -53,55 +101,10 @@
       --close-bg:rgba(255,255,255,.42);--close-bg-hover:rgba(255,255,255,.76);--close-border:rgba(255,255,255,.68);
       color:var(--fg);
     }
+    :host([data-theme="light"]){color-scheme:light}
+    :host([data-theme="dark"]){color-scheme:dark;${DARK_VARS}}
     @media(prefers-color-scheme:dark){
-      :host{
-        --fg:#f5f7fb;--fg-strong:#ffffff;--fg-body:rgba(245,248,255,.94);--fg-muted:rgba(226,232,245,.76);--fg-subtle:rgba(214,224,240,.64);--placeholder:rgba(205,216,235,.46);
-        --panel-bg:radial-gradient(260px circle at var(--lg-mx,22%) var(--lg-my,8%),rgba(255,255,255,.18),transparent 70%),radial-gradient(ellipse 85% 42% at 14% 0%,rgba(255,255,255,.14),transparent 60%),radial-gradient(ellipse 65% 48% at 92% 96%,rgba(56,145,255,.24),transparent 66%),linear-gradient(155deg,rgba(16,20,30,.64) 0%,rgba(10,13,20,.56) 100%);
-        --panel-filter:blur(24px) saturate(210%) brightness(.95);
-        --panel-border:rgba(255,255,255,.32);
-        --panel-shadow:inset 0 1.5px 1px rgba(255,255,255,.5),inset 0 -1.5px 1px rgba(255,255,255,.1),inset 1.5px 0 1px rgba(255,255,255,.24),inset -1.5px 0 1px rgba(120,190,255,.22),0 0 0 1px rgba(0,0,0,.36),0 26px 64px rgba(0,0,0,.5);
-        --edge-top:rgba(16,20,30,.86);--edge-mid:rgba(16,20,30,.5);
-        --divider:rgba(255,255,255,.12);
-        --scroll-thumb:rgba(255,255,255,.32);--scroll-thumb-hover:rgba(255,255,255,.48);
-        --surface:rgba(16,20,30,.58);--surface-border:rgba(255,255,255,.2);--surface-shadow:inset 0 1px 0 rgba(255,255,255,.24),0 6px 18px rgba(0,0,0,.2);
-        --well:rgba(0,0,0,.22);--well-border:rgba(255,255,255,.13);
-        --btn-bg:linear-gradient(180deg,rgba(255,255,255,.14),rgba(255,255,255,.06));--btn-bg-hover:linear-gradient(180deg,rgba(255,255,255,.24),rgba(255,255,255,.12));--btn-border:rgba(255,255,255,.2);--btn-border-hover:rgba(255,255,255,.34);--btn-fg:#f8fafc;
-        --btn-shadow:inset 0 1px 0 rgba(255,255,255,.24),0 2px 6px rgba(0,0,0,.2);
-        --danger-bg:rgba(255,69,58,.18);--danger-bg-hover:rgba(255,69,58,.3);--danger-border:rgba(255,95,86,.42);--danger-border-hover:rgba(255,115,106,.6);--danger-fg:#ff9a92;--danger-fg-hover:#ffc0ba;
-        --primary-bg:linear-gradient(160deg,rgba(48,148,255,.92),rgba(10,104,230,.86));--primary-bg-hover:linear-gradient(160deg,rgba(68,160,255,.96),rgba(20,118,242,.92));--primary-border:rgba(155,212,255,.5);--primary-shadow:inset 0 1px 0 rgba(255,255,255,.42),0 6px 18px rgba(10,112,245,.36);--primary-shadow-hover:inset 0 1px 0 rgba(255,255,255,.5),0 8px 22px rgba(10,112,245,.46);
-        --tabs-bg:rgba(0,0,0,.24);--tabs-border:rgba(255,255,255,.12);--tabs-shadow:inset 0 1px 2px rgba(0,0,0,.28);--tab-fg:rgba(235,242,255,.76);--tab-hover-bg:rgba(255,255,255,.1);--tab-active-bg:linear-gradient(180deg,rgba(255,255,255,.24),rgba(255,255,255,.12));--tab-active-fg:#ffffff;--tab-active-shadow:inset 0 1px 0 rgba(255,255,255,.36),0 2px 10px rgba(0,0,0,.28);
-        --input-bg:rgba(0,0,0,.24);--input-bg-focus:rgba(0,0,0,.38);--input-border:rgba(255,255,255,.18);--opt-bg:#1c222e;
-        --menu-bg:linear-gradient(155deg,rgba(32,39,54,.86),rgba(20,25,36,.82));--menu-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 0 0 1px rgba(0,0,0,.42),0 16px 36px rgba(0,0,0,.48);
-        --focus-border:rgba(100,210,255,.78);--focus-ring:rgba(100,210,255,.22);
-        --check-bg:rgba(0,0,0,.28);--check-border:rgba(255,255,255,.32);
-        --switch-bg:rgba(255,255,255,.22);--switch-border:rgba(255,255,255,.18);--switch-thumb-shadow:0 2px 6px rgba(0,0,0,.32);
-        --chip-sel-bg:rgba(10,132,255,.28);--chip-sel-border:rgba(110,214,255,.6);--chip-sel-fg:#cceeff;--chip-sel-shadow:inset 0 1px 0 rgba(255,255,255,.28);
-        --step-bg:rgba(10,132,255,.28);--step-border:rgba(110,214,255,.42);--step-fg:#9be0ff;
-        --accent-blue:#9adfff;--accent-blue-bg:rgba(100,210,255,.18);--accent-blue-border:rgba(100,210,255,.38);
-        --accent-green:#96f2ae;--dot-green:#34c759;--accent-green-bg:rgba(52,199,89,.2);--accent-green-border:rgba(52,199,89,.42);
-        --accent-amber:#ffe885;--dot-amber:#ffd60a;--accent-amber-bg:rgba(255,214,10,.18);--accent-amber-border:rgba(255,214,10,.42);
-        --accent-red:#ffa8a2;--dot-red:#ff453a;--accent-red-bg:rgba(255,69,58,.2);--accent-red-border:rgba(255,69,58,.44);
-        --neutral-bg:rgba(255,255,255,.12);--neutral-border:rgba(255,255,255,.18);--neutral-fg:rgba(240,245,255,.84);
-        --card-bg:rgba(255,255,255,.065);--card-border:rgba(255,255,255,.15);
-        --card-active-bg:linear-gradient(155deg,rgba(24,84,140,.32),rgba(255,255,255,.05));--card-active-border:rgba(110,214,255,.38);
-        --card-success-bg:linear-gradient(155deg,rgba(28,108,58,.34),rgba(255,255,255,.05));--card-success-border:rgba(52,199,89,.46);
-        --card-cancel-bg:rgba(255,255,255,.05);--card-cancel-border:rgba(255,255,255,.14);
-        --card-recon-bg:linear-gradient(155deg,rgba(112,86,24,.34),rgba(255,255,255,.05));--card-recon-border:rgba(255,214,10,.46);
-        --empty-bg:rgba(255,255,255,.05);--empty-border:rgba(255,255,255,.18);
-        --bubble-bg:linear-gradient(155deg,rgba(36,42,58,.62),rgba(20,24,34,.52));--bubble-border:rgba(255,255,255,.26);--bubble-fg:#f8fafc;--bubble-shadow:inset 0 1.5px 1px rgba(255,255,255,.36),0 12px 32px rgba(0,0,0,.38);
-        --bubble-ok-bg:linear-gradient(155deg,rgba(24,78,48,.66),rgba(14,44,28,.54));--bubble-ok-border:rgba(52,199,89,.52);--bubble-ok-fg:rgba(232,255,240,.98);
-      --bubble-info-bg:linear-gradient(155deg,rgba(20,58,108,.86),rgba(14,38,76,.78));
-        --bubble-warn-bg:linear-gradient(155deg,rgba(88,68,22,.66),rgba(48,36,12,.54));--bubble-warn-border:rgba(255,214,10,.48);--bubble-warn-fg:rgba(255,246,208,.98);
-        --bubble-err-bg:linear-gradient(155deg,rgba(98,32,36,.68),rgba(52,16,20,.56));--bubble-err-border:rgba(255,69,58,.58);--bubble-err-fg:rgba(255,232,230,.98);
-        --fab-bg:radial-gradient(circle at 28% 22%,rgba(255,255,255,.42),rgba(255,255,255,0) 54%),radial-gradient(circle at 78% 82%,rgba(80,170,255,.26),transparent 58%),linear-gradient(155deg,rgba(48,56,74,.32),rgba(18,22,30,.24));
-        --fab-bg-hover:radial-gradient(circle at 28% 22%,rgba(255,255,255,.54),rgba(255,255,255,0) 56%),radial-gradient(circle at 78% 82%,rgba(80,170,255,.34),transparent 60%),linear-gradient(155deg,rgba(58,68,90,.42),rgba(22,28,38,.32));
-        --fab-filter:blur(18px) saturate(230%) brightness(1.04);
-        --fab-border:rgba(255,255,255,.34);--fab-border-hover:rgba(255,255,255,.5);--fab-fg:#ffffff;
-        --fab-shadow:inset 0 1.5px 1.5px rgba(255,255,255,.56),inset 0 -2px 6px rgba(0,0,0,.28),0 14px 36px rgba(0,0,0,.42);
-        --fab-shadow-hover:inset 0 1.5px 1.5px rgba(255,255,255,.68),inset 0 -2px 6px rgba(0,0,0,.28),0 18px 44px rgba(0,0,0,.5);
-        --fab-rim:rgba(24,28,38,.86);
-        --close-bg:rgba(255,255,255,.1);--close-bg-hover:rgba(255,255,255,.24);--close-border:rgba(255,255,255,.2);
-      }
+      :host(:not([data-theme="light"])){${DARK_VARS}}
     }
     *,*::before,*::after{box-sizing:border-box}
     [hidden]{display:none!important}
@@ -507,6 +510,11 @@
     .settings-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:2px 0 10px}
     .settings-grid .section{margin:0;padding:12px 14px}
     .notify-actions{margin-top:8px;display:flex;justify-content:flex-end}
+    .debug-card{grid-column:1 / -1;display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap}
+    .debug-card-head{min-width:0;flex:1 1 320px}
+    .debug-card-head .muted{margin:0}
+    .debug-card-switches{display:flex;flex-direction:column;gap:8px;min-width:280px}
+    .debug-card-switches .switch-row{margin:0;padding:0;gap:12px}
     .config-io-card{grid-column:1 / -1;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
     .config-io-head{min-width:0;flex:1 1 260px}
     .config-io-head .muted{margin:0}

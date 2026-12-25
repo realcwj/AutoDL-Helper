@@ -1,6 +1,10 @@
   const host = document.createElement('div'); host.id = 'autodl-helper-host';
   document.documentElement.appendChild(host);
   const root = host.attachShadow({ mode: 'open' });
+  const applyTheme = pref => {
+    if (pref === 'light' || pref === 'dark') host.setAttribute('data-theme', pref);
+    else host.removeAttribute('data-theme');
+  };
   const el = (tag, attrs = {}, ...children) => {
     const node = document.createElement(tag);
     for (const [key, value] of Object.entries(attrs)) {

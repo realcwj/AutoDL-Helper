@@ -612,8 +612,11 @@ test('调试模式下开启模拟库存可跳过无货与报价等待直接模�
 });
 
 test('配置导出与导入支持 JSON 往返、校验非法值并保护待核对任务', () => {
-  const src = { ...fresh(), settings: { intervalSeconds: 15, sound: true, desktop: false, language: 'en', debugMode: true, debugMockStock: true },
+  const src = { ...fresh(), settings: { intervalSeconds: 15, sound: true, desktop: false, language: 'en', theme: 'dark', debugMode: true, debugMockStock: true },
     tasks: [existing('e1'), newTask('n1')] };
+  assert.equal(normalizeSettings({ theme: 'light' }).theme, 'light');
+  assert.equal(normalizeSettings({ theme: 'dark' }).theme, 'dark');
+  assert.equal(normalizeSettings({ theme: 'invalid' }).theme, 'auto');
   const exported = buildExportData(src, '2026-12-25T00:00:00.000Z');
   assert.equal(exported.format, 'autodl-helper-config');
   assert.equal(exported.version, 1);

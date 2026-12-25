@@ -2,11 +2,13 @@
     const interval = Number(raw?.intervalSeconds);
     const intervalSeconds = Number.isInteger(interval) && interval >= MIN_INTERVAL_SECONDS ? interval : DEFAULT_SETTINGS.intervalSeconds;
     const language = ['auto', 'zh', 'en'].includes(raw?.language) ? raw.language : DEFAULT_SETTINGS.language;
+    const theme = ['auto', 'light', 'dark'].includes(raw?.theme) ? raw.theme : DEFAULT_SETTINGS.theme;
     return {
       intervalSeconds,
       sound: Boolean(raw?.sound),
       desktop: raw?.desktop !== undefined ? Boolean(raw.desktop) : DEFAULT_SETTINGS.desktop,
       language,
+      theme,
       debugMode: Boolean(raw?.debugMode),
       debugMockStock: Boolean(raw?.debugMockStock)
     };

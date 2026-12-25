@@ -33,6 +33,29 @@
       b.setAttribute('aria-checked', String(selected));
     }
   }
+  const themeValues = ['auto', 'light', 'dark'];
+  let pendingTheme = settings.theme;
+  const themeThumb = el('span', { class: 'seg-thumb', 'aria-hidden': 'true' });
+  const themeButtons = themeValues.map((val, idx) => {
+    const key = val === 'auto' ? 'optThemeAuto' : val === 'light' ? 'optThemeLight' : 'optThemeDark';
+    const b = el('button', { type: 'button', role: 'radio', 'data-theme': val, onclick: () => {
+      if (val === pendingTheme) return;
+      setPendingTheme(val);
+      void saveSettingsNow();
+    } });
+    bindText(b, key);
+    return [val, idx, b];
+  });
+  function setPendingTheme(val) {
+    pendingTheme = themeValues.includes(val) ? val : 'auto';
+    const activeIdx = themeValues.indexOf(pendingTheme);
+    themeThumb.style.transform = `translateX(${activeIdx * 100}%)`;
+    for (const [v, , b] of themeButtons) {
+      const selected = v === pendingTheme;
+      b.classList.toggle('selected', selected);
+      b.setAttribute('aria-checked', String(selected));
+    }
+  }
   const syncSettingsControls = () => {
     const cur = normalizeSettings(read().settings);
     if (root.activeElement !== interval) interval.value = String(cur.intervalSeconds);
@@ -42,6 +65,7 @@
     debugMockStock.checked = cur.debugMockStock;
     syncDebugMockUi();
     setPendingLang(cur.language);
+    setPendingTheme(cur.theme);
   };
   const saveSettingsNow = safeAction(async () => {
     const n = Number(interval.value);
@@ -50,13 +74,15 @@
       throw new Error(tr('errInvalidInterval', { min: MIN_INTERVAL_SECONDS }));
     }
     const nextLang = langValues.includes(pendingLang) ? pendingLang : 'auto';
+    const nextTheme = themeValues.includes(pendingTheme) ? pendingTheme : 'auto';
     const nextDebug = debugMode.checked;
     const nextMockStock = debugMockStock.checked;
     syncDebugMockUi();
     await update(s => {
-      s.settings = { intervalSeconds: n, sound: sound.checked, desktop: desktop.checked, language: nextLang, debugMode: nextDebug, debugMockStock: nextMockStock };
+      s.settings = { intervalSeconds: n, sound: sound.checked, desktop: desktop.checked, language: nextLang, theme: nextTheme, debugMode: nextDebug, debugMockStock: nextMockStock };
       appendLog(s, Date.now(), tr('logSettingsUpdated'), nextDebug ? 'warn' : 'neutral', 'sys', s.settings);
     });
+    applyTheme(nextTheme);
     applyLanguage();
     notice(tr(nextDebug ? 'noticeSettingsSavedDebug' : 'noticeSettingsSaved'), nextDebug ? 'warn' : 'ok');
   });
@@ -69,6 +95,10 @@
   const langFieldLabel = el('span', { class: 'field-label' });
   bindLang(() => { const t = tr('lblLanguage'); langFieldLabel.textContent = t; langGroup.setAttribute('aria-label', t); });
   setPendingLang(pendingLang);
+  const themeGroup = el('div', { class: 'seg-control', role: 'radiogroup' }, themeThumb, ...themeButtons.map(([, , b]) => b));
+  const themeFieldLabel = el('span', { class: 'field-label' });
+  bindLang(() => { const t = tr('lblTheme'); themeFieldLabel.textContent = t; themeGroup.setAttribute('aria-label', t); });
+  setPendingTheme(pendingTheme);
   const testNotifyBtn = iconButton('btnTestAlert', 'bell', safeAction(async () => {
     if (sound.checked) await beep();
     if (desktop.checked) GM_notification({ title: tr('appName'), text: tr('notifyTestBody'), timeout: 8000 });
@@ -293,6 +323,11 @@
       highlightTimer = setTimeout(() => versionCard.classList.remove('section-highlight'), 1200);
     });
   };
+  const debugTitle = el('span'); bindText(debugTitle, 'secDebug');
+  const debugDesc = el('p', { class: 'muted' }); bindText(debugDesc, 'descDebug');
+  const debugCard = el('section', { class: 'section debug-card' },
+    el('div', { class: 'debug-card-head' }, el('h3', { class: 'section-title' }, biIcon('bug', 14), debugTitle), debugDesc),
+    el('div', { class: 'debug-card-switches' }, switchRow('lblDebugMode', debugMode), debugMockStockRow));
   views.settings.append(
     el('div', { class: 'settings-grid' },
       iconSection('speedometer2', 'secFrequency', 'descFrequency', label('lblInterval', interval)),
@@ -300,6 +335,7 @@
         switchRow('lblSound', sound), switchRow('lblDesktop', desktop),
         el('div', { class: 'notify-actions' }, testNotifyBtn)),
       iconSection('translate', 'secLanguage', 'descLanguage', el('div', { class: 'seg-field' }, langFieldLabel, langGroup)),
-      iconSection('bug', 'secDebug', 'descDebug', switchRow('lblDebugMode', debugMode), debugMockStockRow),
+      iconSection('circleHalf', 'secTheme', 'descTheme', el('div', { class: 'seg-field' }, themeFieldLabel, themeGroup)),
+      debugCard,
       configIOCard,
       versionCard));
