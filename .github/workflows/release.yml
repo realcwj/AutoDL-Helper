@@ -96,7 +96,7 @@ jobs:
             node scripts/version-manifest.mjs --channel=stable --version="${VERSION}" --sha="${SHA}" --from=NONE --to=HEAD --prev=dist/prev-latest-version.json --out=dist/latest-version.json
           fi
 
-          node scripts/version-manifest.mjs --channel=alpha --base="${NEXT_PATCH}" --version="${NEXT_PATCH}-alpha.1" --sha="${SHA}" --from=NONE --to=HEAD --out=dist/alpha-version.json --meta-out=dist/alpha-meta.json
+          node scripts/version-manifest.mjs --channel=alpha --base="${NEXT_PATCH}" --version="${NEXT_PATCH}-alpha.1" --sha="${SHA}" --from=NONE --to=HEAD --seed-from=dist/latest-version.json --out=dist/alpha-version.json --meta-out=dist/alpha-meta.json
           ALPHA_SEQ="$(node -e 'console.log(JSON.parse(require("fs").readFileSync("dist/alpha-meta.json","utf8")).seq)')"
           ALPHA_VER="$(node -e 'console.log(JSON.parse(require("fs").readFileSync("dist/alpha-meta.json","utf8")).version)')"
           node scripts/build.mjs --channel=alpha --alpha-seq="${ALPHA_SEQ}" --out=dist/alpha/autodl-helper.user.js --sha="${SHA}" --check

@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 function parseArgs(argv) {
-  const opts = { channel: 'stable', version: '', base: '', sha: '', from: '', to: 'HEAD', prev: '', out: '', metaOut: '', max: 100 };
+  const opts = { channel: 'stable', version: '', base: '', sha: '', from: '', to: 'HEAD', prev: '', seedFrom: '', out: '', metaOut: '', max: 100 };
   for (const arg of argv) {
     if (arg.startsWith('--channel=')) opts.channel = arg.slice('--channel='.length);
     else if (arg.startsWith('--version=')) opts.version = arg.slice('--version='.length);
@@ -16,6 +16,7 @@ function parseArgs(argv) {
     else if (arg.startsWith('--from=')) opts.from = arg.slice('--from='.length);
     else if (arg.startsWith('--to=')) opts.to = arg.slice('--to='.length);
     else if (arg.startsWith('--prev=')) opts.prev = arg.slice('--prev='.length);
+    else if (arg.startsWith('--seed-from=')) opts.seedFrom = arg.slice('--seed-from='.length);
     else if (arg.startsWith('--out=')) opts.out = arg.slice('--out='.length);
     else if (arg.startsWith('--meta-out=')) opts.metaOut = arg.slice('--meta-out='.length);
     else if (arg.startsWith('--max=')) opts.max = Math.max(1, Number(arg.slice('--max='.length)) || 100);
@@ -152,6 +153,24 @@ function buildStableManifest(opts, pkg, repoUrl) {
   };
 }
 
+function loadSeedChanges(seedPath) {
+  if (!seedPath) return [];
+  const abs = path.resolve(ROOT, seedPath);
+  if (!fs.existsSync(abs)) return [];
+  try {
+    const parsed = JSON.parse(fs.readFileSync(abs, 'utf8'));
+    const raw = Array.isArray(parsed?.latest?.changes) ? parsed.latest.changes : [];
+    return raw.filter(c => c && typeof c === 'object' && String(c.message || '').trim())
+      .map(c => ({
+        sha: String(c.sha || '').trim(),
+        message: String(c.message || '').trim(),
+        url: String(c.url || '').trim()
+      }));
+  } catch {
+    return [];
+  }
+}
+
 function buildAlphaManifest(opts, pkg, repoUrl) {
   const base = String(opts.base || nextPatch(pkg.version)).trim();
   const headSha = String(opts.sha || (() => { try { return git(['rev-parse', '--short', opts.to]); } catch { return ''; } })()).trim();
@@ -186,20 +205,21 @@ function buildAlphaManifest(opts, pkg, repoUrl) {
     const baselineVer = opts.version || `${base}-alpha.${Math.max(1, seq + 1)}`;
     const parsedBaseline = parseAlphaVersion(baselineVer);
     seq = parsedBaseline ? parsedBaseline.seq : Math.max(1, seq + 1);
-    const baselineEntry = {
+    const seededChanges = loadSeedChanges(opts.seedFrom);
+    const entry = {
       version: baselineVer,
       date: beijingDate(),
       sha: headSha,
-      baseline: true,
+      ...(seededChanges.length ? {} : { baseline: true }),
       downloadUrl,
       releaseUrl,
-      changes: [{
+      changes: seededChanges.length ? seededChanges : [{
         sha: headSha,
         message: 'No unreleased changes ahead of latest; this build matches the latest stable release.',
         url: headSha ? `${repoUrl}/commit/${headSha}` : releaseUrl
       }]
     };
-    versions = [baselineEntry];
+    versions = [entry];
   } else if (newEntries.length) {
     const seen = new Set(newEntries.map(e => e.version));
     const kept = prevSameBase.filter(item => !item.baseline && !seen.has(item.version));
@@ -208,14 +228,15 @@ function buildAlphaManifest(opts, pkg, repoUrl) {
     versions = prevSameBase.slice(0, opts.max);
   } else {
     seq = Math.max(1, seq + 1);
+    const seededChanges = loadSeedChanges(opts.seedFrom);
     versions = [{
       version: `${base}-alpha.${seq}`,
       date: beijingDate(),
       sha: headSha,
-      baseline: true,
+      ...(seededChanges.length ? {} : { baseline: true }),
       downloadUrl,
       releaseUrl,
-      changes: [{
+      changes: seededChanges.length ? seededChanges : [{
         sha: headSha,
         message: 'No unreleased changes ahead of latest; this build matches the latest stable release.',
         url: headSha ? `${repoUrl}/commit/${headSha}` : releaseUrl
