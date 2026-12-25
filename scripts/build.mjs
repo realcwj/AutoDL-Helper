@@ -82,6 +82,7 @@ function buildHeader(pkg, meta) {
     `// @name:en      ${us.nameEn}${nameSuffix}`,
     `// @namespace    ${us.namespace}`,
     `// @version      ${meta.scriptVersion}`,
+    ...(us.author || pkg.author ? [`// @author       ${us.author || pkg.author}`] : []),
     ...(us.license ? [`// @license      ${us.license}`] : []),
     `// @homepageURL  ${repoUrl}`,
     `// @supportURL   ${repoUrl}/issues`,
