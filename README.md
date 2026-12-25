@@ -13,8 +13,8 @@
 <p align="center"><b>简体中文</b> · <a href="README.en.md">English</a> · <a href="https://github.com/realcwj/AutoDL-Helper/releases">Releases</a> · <a href="https://github.com/realcwj/AutoDL-Helper/issues">Issues</a></p>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/realcwj/AutoDL-Helper/main/docs/images/ranking-dark.webp">
-  <img src="https://raw.githubusercontent.com/realcwj/AutoDL-Helper/main/docs/images/ranking-light.webp" width="100%" alt="AutoDL 助手性能排行与实时库存面板">
+  <source media="(prefers-color-scheme: dark)" srcset="https://cdn.jsdelivr.net/gh/realcwj/AutoDL-Helper@main/docs/images/ranking-dark.webp">
+  <img src="https://cdn.jsdelivr.net/gh/realcwj/AutoDL-Helper@main/docs/images/ranking-light.webp" width="100%" alt="AutoDL 助手性能排行与实时库存面板">
 </picture>
 
 <div align="center">
@@ -39,8 +39,8 @@
   <tr>
     <td width="50%" valign="top">
       <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/realcwj/AutoDL-Helper/main/docs/images/create-dark.webp">
-        <img src="https://raw.githubusercontent.com/realcwj/AutoDL-Helper/main/docs/images/create-light.webp" alt="创建任务 — 渐进式步骤与优先级拖拽排序">
+        <source media="(prefers-color-scheme: dark)" srcset="https://cdn.jsdelivr.net/gh/realcwj/AutoDL-Helper@main/docs/images/create-dark.webp">
+        <img src="https://cdn.jsdelivr.net/gh/realcwj/AutoDL-Helper@main/docs/images/create-light.webp" alt="创建任务 — 渐进式步骤与优先级拖拽排序">
       </picture>
       <br />
       <b>创建任务</b><br />
@@ -48,8 +48,8 @@
     </td>
     <td width="50%" valign="top">
       <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/realcwj/AutoDL-Helper/main/docs/images/tasks-dark.webp">
-        <img src="https://raw.githubusercontent.com/realcwj/AutoDL-Helper/main/docs/images/tasks-light.webp" alt="我的任务 — 分类规格卡片与运行控制">
+        <source media="(prefers-color-scheme: dark)" srcset="https://cdn.jsdelivr.net/gh/realcwj/AutoDL-Helper@main/docs/images/tasks-dark.webp">
+        <img src="https://cdn.jsdelivr.net/gh/realcwj/AutoDL-Helper@main/docs/images/tasks-light.webp" alt="我的任务 — 分类规格卡片与运行控制">
       </picture>
       <br />
       <b>我的任务</b><br />
@@ -59,8 +59,8 @@
   <tr>
     <td width="50%" valign="top">
       <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/realcwj/AutoDL-Helper/main/docs/images/settings-dark.webp">
-        <img src="https://raw.githubusercontent.com/realcwj/AutoDL-Helper/main/docs/images/settings-light.webp" alt="参数配置 — 自动保存、语言、外观与调试模式">
+        <source media="(prefers-color-scheme: dark)" srcset="https://cdn.jsdelivr.net/gh/realcwj/AutoDL-Helper@main/docs/images/settings-dark.webp">
+        <img src="https://cdn.jsdelivr.net/gh/realcwj/AutoDL-Helper@main/docs/images/settings-light.webp" alt="参数配置 — 自动保存、语言、外观与调试模式">
       </picture>
       <br />
       <b>参数配置</b><br />
@@ -68,8 +68,8 @@
     </td>
     <td width="50%" valign="top">
       <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/realcwj/AutoDL-Helper/main/docs/images/logs-dark.webp">
-        <img src="https://raw.githubusercontent.com/realcwj/AutoDL-Helper/main/docs/images/logs-light.webp" alt="运行日志 — 诊断指标、接口追踪与导出">
+        <source media="(prefers-color-scheme: dark)" srcset="https://cdn.jsdelivr.net/gh/realcwj/AutoDL-Helper@main/docs/images/logs-dark.webp">
+        <img src="https://cdn.jsdelivr.net/gh/realcwj/AutoDL-Helper@main/docs/images/logs-light.webp" alt="运行日志 — 诊断指标、接口追踪与导出">
       </picture>
       <br />
       <b>运行日志</b><br />
@@ -91,8 +91,8 @@
     </td>
     <td width="136" align="center" valign="middle">
       <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/realcwj/AutoDL-Helper/main/docs/images/fab-dark.webp">
-        <img src="https://raw.githubusercontent.com/realcwj/AutoDL-Helper/main/docs/images/fab-light.webp" width="96" alt="收起状态的圆形悬浮按钮">
+        <source media="(prefers-color-scheme: dark)" srcset="https://cdn.jsdelivr.net/gh/realcwj/AutoDL-Helper@main/docs/images/fab-dark.webp">
+        <img src="https://cdn.jsdelivr.net/gh/realcwj/AutoDL-Helper@main/docs/images/fab-light.webp" width="96" alt="收起状态的圆形悬浮按钮">
       </picture>
       <br />
       <sub>收起状态</sub>

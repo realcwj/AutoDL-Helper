@@ -13,8 +13,8 @@ Multi-instance GPU startup, filtered instance creation, cloning, and live GPU ra
 <p align="center"><a href="README.md">简体中文</a> · <b>English</b> · <a href="https://github.com/realcwj/AutoDL-Helper/releases">Releases</a> · <a href="https://github.com/realcwj/AutoDL-Helper/issues">Issues</a></p>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/realcwj/AutoDL-Helper/main/docs/images/ranking-en-dark.webp">
-  <img src="https://raw.githubusercontent.com/realcwj/AutoDL-Helper/main/docs/images/ranking-en-light.webp" width="100%" alt="AutoDL Helper Ranking and live market stock panel">
+  <source media="(prefers-color-scheme: dark)" srcset="https://cdn.jsdelivr.net/gh/realcwj/AutoDL-Helper@main/docs/images/ranking-en-dark.webp">
+  <img src="https://cdn.jsdelivr.net/gh/realcwj/AutoDL-Helper@main/docs/images/ranking-en-light.webp" width="100%" alt="AutoDL Helper Ranking and live market stock panel">
 </picture>
 
 <div align="center">
@@ -39,8 +39,8 @@ Multi-instance GPU startup, filtered instance creation, cloning, and live GPU ra
   <tr>
     <td width="50%" valign="top">
       <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/realcwj/AutoDL-Helper/main/docs/images/create-dark.webp">
-        <img src="https://raw.githubusercontent.com/realcwj/AutoDL-Helper/main/docs/images/create-light.webp" alt="Create task wizard with progressive steps and drag reordering">
+        <source media="(prefers-color-scheme: dark)" srcset="https://cdn.jsdelivr.net/gh/realcwj/AutoDL-Helper@main/docs/images/create-dark.webp">
+        <img src="https://cdn.jsdelivr.net/gh/realcwj/AutoDL-Helper@main/docs/images/create-light.webp" alt="Create task wizard with progressive steps and drag reordering">
       </picture>
       <br />
       <b>Create task</b><br />
@@ -48,8 +48,8 @@ Multi-instance GPU startup, filtered instance creation, cloning, and live GPU ra
     </td>
     <td width="50%" valign="top">
       <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/realcwj/AutoDL-Helper/main/docs/images/tasks-dark.webp">
-        <img src="https://raw.githubusercontent.com/realcwj/AutoDL-Helper/main/docs/images/tasks-light.webp" alt="My tasks with categorized spec cards and run controls">
+        <source media="(prefers-color-scheme: dark)" srcset="https://cdn.jsdelivr.net/gh/realcwj/AutoDL-Helper@main/docs/images/tasks-dark.webp">
+        <img src="https://cdn.jsdelivr.net/gh/realcwj/AutoDL-Helper@main/docs/images/tasks-light.webp" alt="My tasks with categorized spec cards and run controls">
       </picture>
       <br />
       <b>My tasks</b><br />
@@ -59,8 +59,8 @@ Multi-instance GPU startup, filtered instance creation, cloning, and live GPU ra
   <tr>
     <td width="50%" valign="top">
       <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/realcwj/AutoDL-Helper/main/docs/images/settings-dark.webp">
-        <img src="https://raw.githubusercontent.com/realcwj/AutoDL-Helper/main/docs/images/settings-light.webp" alt="Settings with auto-save, language, theme, and debug mode">
+        <source media="(prefers-color-scheme: dark)" srcset="https://cdn.jsdelivr.net/gh/realcwj/AutoDL-Helper@main/docs/images/settings-dark.webp">
+        <img src="https://cdn.jsdelivr.net/gh/realcwj/AutoDL-Helper@main/docs/images/settings-light.webp" alt="Settings with auto-save, language, theme, and debug mode">
       </picture>
       <br />
       <b>Settings</b><br />
@@ -68,8 +68,8 @@ Multi-instance GPU startup, filtered instance creation, cloning, and live GPU ra
     </td>
     <td width="50%" valign="top">
       <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/realcwj/AutoDL-Helper/main/docs/images/logs-dark.webp">
-        <img src="https://raw.githubusercontent.com/realcwj/AutoDL-Helper/main/docs/images/logs-light.webp" alt="Diagnostic logs with summary metrics and export">
+        <source media="(prefers-color-scheme: dark)" srcset="https://cdn.jsdelivr.net/gh/realcwj/AutoDL-Helper@main/docs/images/logs-dark.webp">
+        <img src="https://cdn.jsdelivr.net/gh/realcwj/AutoDL-Helper@main/docs/images/logs-light.webp" alt="Diagnostic logs with summary metrics and export">
       </picture>
       <br />
       <b>Logs</b><br />
@@ -93,8 +93,8 @@ Multi-instance GPU startup, filtered instance creation, cloning, and live GPU ra
     </td>
     <td width="136" align="center" valign="middle">
       <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/realcwj/AutoDL-Helper/main/docs/images/fab-dark.webp">
-        <img src="https://raw.githubusercontent.com/realcwj/AutoDL-Helper/main/docs/images/fab-light.webp" width="96" alt="Collapsed circular floating button">
+        <source media="(prefers-color-scheme: dark)" srcset="https://cdn.jsdelivr.net/gh/realcwj/AutoDL-Helper@main/docs/images/fab-dark.webp">
+        <img src="https://cdn.jsdelivr.net/gh/realcwj/AutoDL-Helper@main/docs/images/fab-light.webp" width="96" alt="Collapsed circular floating button">
       </picture>
       <br />
       <sub>Collapsed button</sub>
