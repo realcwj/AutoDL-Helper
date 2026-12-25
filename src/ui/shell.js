@@ -230,6 +230,7 @@
   let focusVersionSection = () => {};
   let runUpdateCheck = () => Promise.resolve();
   let onRankingTabEnter = () => {}, stopRankingPolling = () => {}, syncRankingPolling = () => {}, syncRankingPriceDefault = () => {}, syncCreateSpecOptions = () => {}, renderRanking = () => {};
+  let isUpdateModalOpen = () => false, closeUpdateModal = () => {};
   let updateDotVersion = '';
   const headAppName = el('strong');
   const isAlphaChannel = CHANNEL === 'alpha';

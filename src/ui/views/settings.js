@@ -167,15 +167,110 @@
     href: isAlphaChannel ? ALPHA_DOWNLOAD_URL : STABLE_DOWNLOAD_URL,
     target: '_blank',
     rel: 'noopener noreferrer',
-    hidden: true
+    hidden: true,
+    onclick: () => openUpdateModal({
+      mode: 'update',
+      url: openUpdateLink.href,
+      targetLabel: lastUpdateCheck?.remoteVersion
+        ? (isAlphaChannel ? lastUpdateCheck.remoteVersion : `v${lastUpdateCheck.remoteVersion}`)
+        : tr(isAlphaChannel ? 'channelAlpha' : 'channelStable'),
+      trigger: openUpdateLink
+    })
   }, biIcon('download', 12), openUpdateLinkLabel);
   const switchChannelLabel = el('span'); bindText(switchChannelLabel, isAlphaChannel ? 'btnSwitchToStable' : 'btnSwitchToAlpha');
   const switchChannelLink = el('a', {
     class: 'version-top-link',
     href: isAlphaChannel ? STABLE_DOWNLOAD_URL : ALPHA_DOWNLOAD_URL,
     target: '_blank',
-    rel: 'noopener noreferrer'
+    rel: 'noopener noreferrer',
+    onclick: () => openUpdateModal({
+      mode: isAlphaChannel ? 'switch-stable' : 'switch-alpha',
+      url: switchChannelLink.href,
+      targetLabel: tr(isAlphaChannel ? 'channelStable' : 'channelAlpha'),
+      trigger: switchChannelLink
+    })
   }, biIcon('tag', 11), switchChannelLabel);
+  let updateModalState = null;
+  let updateModalTrigger = null;
+  const umTitleEl = el('h3', { class: 'update-modal-title', id: 'adlh-update-modal-title' });
+  const umDescEl = el('p', { class: 'update-modal-desc', id: 'adlh-update-modal-desc' });
+  const umCurrentLbl = el('span');
+  const umTargetLbl = el('span');
+  const umCurrentBadge = el('span', { class: isAlphaChannel ? 'version-badge alpha' : 'version-badge' }, displayVersionText);
+  const umTargetBadge = el('span', { class: 'version-badge update-modal-target' });
+  const umVersRow = el('div', { class: 'update-modal-vers' },
+    el('span', { class: 'update-modal-ver-col' }, umCurrentLbl, umCurrentBadge),
+    el('span', { class: 'update-modal-arrow', 'aria-hidden': 'true' }, '→'),
+    el('span', { class: 'update-modal-ver-col' }, umTargetLbl, umTargetBadge));
+  const umRetryNote = el('p', { class: 'update-modal-retry-note', hidden: true });
+  bindText(umRetryNote, 'updateModalRetryHint');
+  const umConfirmBtn = iconButton('updateModalConfirmReload', 'reset', () => {
+    closeUpdateModal();
+    location.reload();
+  }, 'primary update-modal-confirm', true, 13);
+  const umRetryLabel = el('span'); bindText(umRetryLabel, 'updateModalRetry');
+  const umRetryLink = el('a', {
+    class: 'version-link-btn',
+    href: isAlphaChannel ? ALPHA_DOWNLOAD_URL : STABLE_DOWNLOAD_URL,
+    target: '_blank',
+    rel: 'noopener noreferrer',
+    onclick: () => {
+      umRetryNote.hidden = false;
+    }
+  }, biIcon('repeat', 12), umRetryLabel);
+  const umCancelBtn = button('updateModalCancel', () => closeUpdateModal(), '', true);
+  const updateModalCard = el('div', { class: 'update-modal-card' },
+    el('div', { class: 'update-modal-icon', 'aria-hidden': 'true' }, biIcon('download', 20)),
+    umTitleEl,
+    umVersRow,
+    umDescEl,
+    umRetryNote,
+    el('div', { class: 'update-modal-actions' },
+      umConfirmBtn,
+      el('div', { class: 'update-modal-sub-actions' }, umRetryLink, umCancelBtn)));
+  const updateModal = el('div', {
+    class: 'update-modal',
+    role: 'alertdialog',
+    'aria-modal': 'true',
+    'aria-labelledby': 'adlh-update-modal-title',
+    'aria-describedby': 'adlh-update-modal-desc',
+    hidden: true,
+    onclick: e => { if (e.target === updateModal) closeUpdateModal(); }
+  }, updateModalCard);
+  panel.append(updateModal);
+  function renderUpdateModalText() {
+    if (!updateModalState) return;
+    const titleKey = updateModalState.mode === 'switch-alpha'
+      ? 'updateModalSwitchAlphaTitle'
+      : updateModalState.mode === 'switch-stable'
+        ? 'updateModalSwitchStableTitle'
+        : 'updateModalTitle';
+    umTitleEl.textContent = tr(titleKey);
+    umDescEl.textContent = tr('updateModalDesc');
+    umCurrentLbl.textContent = tr('updateModalCurrent');
+    umTargetLbl.textContent = tr('updateModalTarget');
+    umTargetBadge.textContent = updateModalState.targetLabel;
+    umRetryLink.href = updateModalState.url;
+  }
+  function openUpdateModal({ mode = 'update', url, targetLabel, trigger = null }) {
+    updateModalState = { mode, url, targetLabel };
+    updateModalTrigger = trigger;
+    umRetryNote.hidden = true;
+    renderUpdateModalText();
+    updateModal.hidden = false;
+    setTimeout(() => umConfirmBtn.focus(), 20);
+  }
+  isUpdateModalOpen = () => !updateModal.hidden;
+  closeUpdateModal = () => {
+    if (updateModal.hidden) return;
+    updateModal.hidden = true;
+    umRetryNote.hidden = true;
+    const trigger = updateModalTrigger;
+    updateModalTrigger = null;
+    updateModalState = null;
+    if (trigger && typeof trigger.focus === 'function' && trigger.isConnected) trigger.focus();
+  };
+  bindLang(renderUpdateModalText);
   const releasesLinkLabel = el('span'); bindText(releasesLinkLabel, 'btnViewReleases');
   const releasesLink = el('a', {
     class: 'version-top-link',
