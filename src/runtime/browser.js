@@ -1,0 +1,90 @@
+  if (window.top !== window.self || document.getElementById('autodl-helper-host')) return;
+
+  // 浏览器存储与通知
+  function session() {
+    try {
+      const user = JSON.parse(localStorage.getItem('user') || '{}');
+      const identity = user.uuid || user.id;
+      return { token: localStorage.getItem('token'), account: identity ? `${identity}:${user.sub_name || ''}` : '',
+        subUser: !!user.sub_name, appVersion: JSON.parse(localStorage.getItem('app_version') || '{}').version || '0.0.0' };
+    } catch { return { token: null, account: '' }; }
+  }
+  const read = () => GM_getValue(KEY, fresh());
+  setLang(resolveLang(read().settings?.language));
+  let onState = () => {};
+  async function update(fn) {
+    return navigator.locks.request(`${KEY}-state`, async () => {
+      const s = read(), result = fn(s); GM_setValue(KEY, s); onState(); return result;
+    });
+  }
+  const traceBuffer = [];
+  let traceTimer = null;
+  async function flushTraces() {
+    clearTimeout(traceTimer);
+    traceTimer = null;
+    if (!traceBuffer.length) return;
+    const batch = traceBuffer.splice(0, traceBuffer.length);
+    await update(s => {
+      for (const item of batch) appendLog(s, item.at, item.text, item.kind || 'neutral', item.scope || 'api', item.meta || null);
+    });
+  }
+  function queueTrace(entry) {
+    traceBuffer.push({ at: Date.now(), ...entry });
+    if (traceBuffer.length > 80) traceBuffer.splice(0, traceBuffer.length - 80);
+    if (!traceTimer) traceTimer = setTimeout(() => { void flushTraces(); }, 180);
+  }
+  const api = new Api(session, undefined, queueTrace), engine = new Engine({ api, read, update });
+  let audio;
+  async function enableSound() {
+    audio ||= new (window.AudioContext || window.webkitAudioContext)();
+    await audio.resume();
+  }
+  async function beep() {
+    await enableSound();
+    if (audio.state !== 'running') throw new Error(tr('errUnlockAudio'));
+    for (const offset of [0, 0.25, 0.5]) {
+      const o = audio.createOscillator(), gain = audio.createGain();
+      o.type = 'sine'; o.frequency.value = 880; gain.gain.value = 0.08;
+      o.connect(gain); gain.connect(audio.destination); o.start(audio.currentTime + offset); o.stop(audio.currentTime + offset + 0.15);
+    }
+  }
+  async function dispatchEvents() {
+    for (const event of read().events) {
+      const settings = read().settings;
+      const title = tr(event.simulated ? 'notifyDebugTitle' : 'notifyTitle', { name: event.taskName });
+      const text = tr(event.simulated ? 'notifyDebugBody' : 'notifyBody', { uuid: event.instanceUuid });
+      if (!event.desktop && settings.desktop) {
+        try {
+          GM_notification({ title, text, timeout: 10000 });
+          await update(s => { const e = s.events.find(e => e.id === event.id); if (e) e.desktop = true; });
+        } catch { /* 通知权限异常不影响声音和其他任务。 */ }
+      }
+      if (!event.sound && settings.sound) {
+        try { await beep(); await update(s => { const e = s.events.find(e => e.id === event.id); if (e) e.sound = true; }); }
+        catch { /* 浏览器的自动播放限制不会影响抢卡；面板提醒用户解锁声音。 */ }
+      }
+    }
+  }
+  let runner = false, busy = false, loopTimer;
+  async function loop() {
+    if (busy) return;
+    clearTimeout(loopTimer);
+    busy = true;
+    try {
+      await navigator.locks.request(`${KEY}-runner`, { ifAvailable: true }, async lock => {
+        runner = !!lock; renderTasks(); if (!lock) return;
+        if ((read().nextCycleAt || 0) > Date.now()) return;
+        await update(s => { s.nextCycleAt = Date.now() + s.settings.intervalSeconds * 1000; });
+        const activeCount = read().tasks.filter(monitored).length;
+        if (activeCount > 0) queueTrace({ kind: 'neutral', scope: 'engine', text: tr('logCycleSummary', { count: activeCount }), meta: { activeCount, loggedIn: !!session().token, jsHeap: readMemoryInfo() } });
+        await engine.tick(); await dispatchEvents();
+        await flushTraces();
+        await update(s => { s.nextCycleAt = Date.now() + s.settings.intervalSeconds * 1000; });
+      });
+    } catch (error) {
+      queueTrace({ kind: 'error', scope: 'engine', text: error.message || String(error), meta: { error } });
+      await flushTraces();
+      notice(error.message, 'error');
+    }
+    finally { busy = false; loopTimer = setTimeout(loop, Math.max(MIN_INTERVAL_SECONDS, Number(read().settings.intervalSeconds) || DEFAULT_SETTINGS.intervalSeconds) * 1000); }
+  }

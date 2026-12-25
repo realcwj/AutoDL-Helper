@@ -1,0 +1,11 @@
+  const VERSION = '__APP_VERSION__';
+  const SCRIPT_VERSION = '__SCRIPT_VERSION__';
+  const CHANNEL = '__CHANNEL__';
+  const BUILD_SHA = '__BUILD_SHA__';
+  const NAME = '__SCRIPT_NAME__';
+  const REPO_URL = '__REPO_URL__';
+  const KEY = 'autodl-helper-v1';
+  const GiB = 1024 ** 3;
+  const MIN_INTERVAL_SECONDS = 5;
+  const LOG_MAX_ENTRIES = 500;
+  const DEFAULT_SETTINGS = { intervalSeconds: 10, sound: false, desktop: true, language: 'auto', debugMode: false, debugMockStock: false };

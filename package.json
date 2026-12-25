@@ -1,0 +1,40 @@
+{
+  "name": "autodl-helper",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "多实例抢开机、多任务抢新实例、实例克隆、刷新恢复与桌面/声音通知",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/realcwj/AutoDL-Helper.git"
+  },
+  "homepage": "https://github.com/realcwj/AutoDL-Helper",
+  "bugs": {
+    "url": "https://github.com/realcwj/AutoDL-Helper/issues"
+  },
+  "license": "MIT",
+  "scripts": {
+    "build": "node scripts/build.mjs --channel=stable",
+    "build:alpha": "node scripts/build.mjs --channel=alpha",
+    "check": "node scripts/build.mjs --channel=stable && node --check dist/autodl-helper.user.js",
+    "test": "node scripts/build.mjs --channel=stable && node --test tests/*.test.cjs"
+  },
+  "userscript": {
+    "name": "AutoDL 助手",
+    "nameEn": "AutoDL Helper",
+    "namespace": "autodl-card-helper",
+    "description": "多实例抢开机、多任务抢新实例、实例克隆、刷新恢复与桌面/声音通知",
+    "descriptionEn": "Multi-instance GPU startup, filtered instance creation, cloning, refresh recovery, and desktop/sound notifications",
+    "repo": "realcwj/AutoDL-Helper",
+    "match": [
+      "https://www.autodl.com/*"
+    ],
+    "runAt": "document-idle",
+    "grant": [
+      "GM_getValue",
+      "GM_setValue",
+      "GM_addValueChangeListener",
+      "GM_notification"
+    ]
+  }
+}

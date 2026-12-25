@@ -1,0 +1,242 @@
+  const uiRoot = el('div', { class: 'root' });
+  const chatStack = el('div', { class: 'chat-stack' });
+  const noticeLayer = el('div', { class: 'notice-layer' });
+  const panel = el('section', { class: 'panel', role: 'dialog', hidden: true });
+  const panelBody = el('div', { class: 'panel-body' });
+  const syncScrollEdge = () => {
+    const t = Math.min(1, Math.max(0, panelBody.scrollTop / 36));
+    panel.style.setProperty('--edge-opacity', t.toFixed(3));
+  };
+  panelBody.addEventListener('scroll', syncScrollEdge, { passive: true });
+  bindLang(() => panel.setAttribute('aria-label', tr('appName')));
+  const launcherDot = el('span', { class: 'fab-dot' });
+  const launcherBadge = el('span', { class: 'fab-badge', hidden: true });
+  let panelOpen = false, hideTimer = null;
+  const launcher = el('button', { type: 'button', class: 'fab launcher', 'aria-expanded': 'false',
+    onclick: () => setPanelOpen(!panelOpen) }, svgNode(ICON_SLIDERS), svgNode(ICON_CLOSE), launcherDot, launcherBadge);
+  function setPanelOpen(nextOpen) {
+    clearTimeout(hideTimer);
+    panelOpen = Boolean(nextOpen);
+    launcher.setAttribute('aria-expanded', String(panelOpen));
+    launcher.setAttribute('aria-label', panelOpen ? tr('collapsePanel') : launcher.title);
+    if (panelOpen) {
+      panel.hidden = false;
+      void panel.offsetHeight;
+      syncTopPadding();
+      syncScrollEdge();
+      updatePanelGlass();
+      uiRoot.classList.add('open');
+      renderTasks();
+      if (activeTab === 'profile' && session().account && (session().account !== profileState.account || (!profileState.fetchedAt && !profileState.loading))) {
+        void loadProfile(false);
+      }
+    } else {
+      uiRoot.classList.remove('open');
+      hideTimer = setTimeout(() => { if (!panelOpen) panel.hidden = true; }, 260);
+    }
+  }
+  function recordNotificationLog(text, kind = 'neutral') {
+    if (!text) return;
+    void update(s => appendLog(s, Date.now(), text, kind, 'notify'));
+  }
+  function pulseLogsTab() {
+    const logBtn = tabs.querySelector('button[data-name="logs"]');
+    if (!logBtn) return;
+    logBtn.classList.remove('tab-log-hit');
+    void logBtn.offsetWidth;
+    logBtn.classList.add('tab-log-hit');
+    setTimeout(() => logBtn.classList.remove('tab-log-hit'), 620);
+  }
+  function showCollapsedBubble(text, kind = 'neutral') {
+    while (chatStack.children.length >= BUBBLE_MAX_CLOSED) chatStack.firstElementChild.remove();
+    const bubble = el('div', { class: `bubble kind-${kind}`, title: tr('clickToDismiss') }, text);
+    let dismissed = false, timer = null;
+    const dismiss = () => {
+      if (dismissed) return;
+      dismissed = true;
+      clearTimeout(timer);
+      bubble.classList.add('out');
+      setTimeout(() => bubble.remove(), 380);
+    };
+    const startTimer = () => {
+      clearTimeout(timer);
+      timer = setTimeout(dismiss, kind === 'error' ? BUBBLE_ERROR_TTL_MS : BUBBLE_TTL_MS);
+    };
+    bubble.addEventListener('click', dismiss);
+    bubble.addEventListener('mouseenter', () => clearTimeout(timer));
+    bubble.addEventListener('mouseleave', startTimer);
+    chatStack.append(bubble);
+    attachPillGlass(bubble, 'adlh-lg-bubble', 14, 28, 0.9);
+    startTimer();
+  }
+  function showPanelToastToLogs(text, kind = 'neutral') {
+    while (noticeLayer.children.length >= BUBBLE_MAX_OPEN) noticeLayer.firstElementChild.remove();
+    const panelRect = panel.getBoundingClientRect();
+    const topEl = panel.querySelector('.top');
+    const topRect = topEl ? topEl.getBoundingClientRect() : panelRect;
+    const offsetIndex = noticeLayer.children.length;
+    const startX = panelRect.left + panelRect.width / 2;
+    const startY = topRect.bottom + 8 + offsetIndex * 42;
+    const toast = el('div', { class: `notice-toast kind-${kind}`, title: tr('clickToDismiss'),
+      style: `left:${startX}px;top:${startY}px;transform:translate(-50%,0)` },
+      el('span', { class: 'notice-dot', 'aria-hidden': 'true' }), el('span', {}, text));
+    let archived = false, timer = null;
+    const flyToLogs = () => {
+      if (archived) return;
+      archived = true;
+      clearTimeout(timer);
+      const logBtn = tabs.querySelector('button[data-name="logs"]');
+      if (!panelOpen || !logBtn) {
+        toast.remove();
+        return;
+      }
+      const from = toast.getBoundingClientRect();
+      const to = logBtn.getBoundingClientRect();
+      const dx = (to.left + to.width / 2) - (from.left + from.width / 2);
+      const dy = (to.top + to.height / 2) - (from.top + from.height / 2);
+      toast.classList.add('flying');
+      void toast.offsetWidth;
+      toast.style.transform = `translate(calc(-50% + ${dx}px), ${dy}px) scale(.22)`;
+      toast.style.opacity = '0';
+      setTimeout(() => {
+        toast.remove();
+        if (panelOpen) pulseLogsTab();
+      }, 540);
+    };
+    const startTimer = () => {
+      clearTimeout(timer);
+      timer = setTimeout(flyToLogs, kind === 'error' ? 3600 : 2000);
+    };
+    toast.addEventListener('click', flyToLogs);
+    toast.addEventListener('mouseenter', () => clearTimeout(timer));
+    toast.addEventListener('mouseleave', startTimer);
+    noticeLayer.append(toast);
+    attachPillGlass(toast, 'adlh-lg-toast', 14, 30, 0.9);
+    startTimer();
+  }
+  function pushBubble(text, kind = 'neutral', options = {}) {
+    if (!text) return;
+    if (!options.skipLog) recordNotificationLog(text, kind);
+    if (panelOpen) showPanelToastToLogs(text, kind);
+    else showCollapsedBubble(text, kind);
+  }
+  function notice(text, kind = 'warn', options = {}) {
+    if (!text) return;
+    pushBubble(text, kind, options);
+  }
+  const statusPillText = el('span');
+  const statusPill = el('span', { class: 'status-pill' }, el('span', { class: 'status-pill-dot' }), statusPillText);
+  const debugPillText = el('span');
+  bindText(debugPillText, 'pillDebug');
+  const debugPill = el('span', { class: 'status-pill warn', hidden: true }, el('span', { class: 'status-pill-dot' }), debugPillText);
+  const statusLine = el('div', { class: 'status-line' });
+  const views = {}, tabNames = ['profile', 'tasks', 'create', 'mcp', 'settings', 'logs'];
+  const tabsThumb = el('span', { class: 'tabs-thumb', 'aria-hidden': 'true' });
+  const tabs = el('nav', { class: 'tabs', role: 'tablist' }, tabsThumb);
+  let createMode = 'new';
+  const createSubViews = { new: el('div'), existing: el('div', { hidden: true }) };
+  const createThumb = el('span', { class: 'seg-thumb', 'aria-hidden': 'true' });
+  const createModeButtons = ['new', 'existing'].map(mode => {
+    const b = iconButton(mode === 'new' ? 'tabNew' : 'tabExisting', mode === 'new' ? 'cpu' : 'power', () => setCreateMode(mode), '', true, 13);
+    b.setAttribute('role', 'tab');
+    b.dataset.createMode = mode;
+    return [mode, b];
+  });
+  const newLead = el('p', { class: 'muted new-lead' }); bindText(newLead, 'newLead');
+  const createSwitch = el('div', { class: 'seg-control seg-2', role: 'tablist' }, createThumb, ...createModeButtons.map(([, b]) => b));
+  bindLang(() => createSwitch.setAttribute('aria-label', tr('tabCreate')));
+  function setCreateMode(mode, shouldLoad = true) {
+    createMode = mode === 'existing' ? 'existing' : 'new';
+    createThumb.style.transform = `translateX(${createMode === 'existing' ? 100 : 0}%)`;
+    for (const [m, b] of createModeButtons) {
+      const selected = m === createMode;
+      b.classList.toggle('selected', selected);
+      b.setAttribute('aria-selected', String(selected));
+    }
+    createSubViews.existing.hidden = createMode !== 'existing';
+    createSubViews.new.hidden = createMode !== 'new';
+    newLead.hidden = createMode !== 'new';
+    panelBody.scrollTop = 0;
+    syncScrollEdge();
+    if (shouldLoad) {
+      if (createMode === 'existing') autoLoad('instances', loadInstances, 0);
+      if (createMode === 'new' && !regionsLoaded) autoLoad('regions', loadRegions, 0);
+    }
+  }
+  let activeTab = 'profile';
+  function show(name) {
+    if (name === 'existing' || name === 'new') {
+      setCreateMode(name, false);
+      name = 'create';
+    }
+    activeTab = name;
+    for (const key of tabNames) views[key].hidden = key !== name;
+    createSubViews.existing.hidden = createMode !== 'existing';
+    createSubViews.new.hidden = createMode !== 'new';
+    newLead.hidden = createMode !== 'new';
+    const idx = tabNames.indexOf(name);
+    if (idx >= 0) tabsThumb.style.transform = `translateX(${idx * 100}%)`;
+    for (const b of tabs.querySelectorAll('button')) {
+      const selected = b.dataset.name === name;
+      b.classList.toggle('selected', selected);
+      b.setAttribute('aria-selected', String(selected));
+    }
+    panelBody.scrollTop = 0;
+    syncScrollEdge();
+    if (name === 'profile') {
+      renderProfile();
+      const cur = session();
+      if (cur.account !== profileState.account || Date.now() - profileState.fetchedAt > 30_000) void loadProfile(false);
+    } else if (name === 'logs') renderLogs();
+    else renderTasks();
+    if (name === 'create') {
+      if (createMode === 'existing') autoLoad('instances', loadInstances, 0);
+      if (createMode === 'new' && !regionsLoaded) autoLoad('regions', loadRegions, 0);
+    }
+  }
+  for (const [name, key, icon] of [['profile', 'tabProfile', 'personCircle'], ['tasks', 'tabTasks', 'listTask'], ['create', 'tabCreate', 'plusCircle'], ['mcp', 'tabMcp', 'plug'], ['settings', 'tabSettings', 'gear'], ['logs', 'tabLogs', 'journalText']]) {
+    const b = iconButton(key, icon, () => show(name), '', true, 14); b.dataset.name = name; b.setAttribute('role', 'tab'); tabs.append(b);
+    views[name] = el('div', { hidden: name !== 'profile' });
+  }
+  views.create.append(el('div', { class: 'create-bar' }, createSwitch, newLead), createSubViews.new, createSubViews.existing);
+  views.existing = createSubViews.existing;
+  views.new = createSubViews.new;
+  setCreateMode('new', false);
+  const headAppName = el('strong');
+  const versionPill = el('span', { class: 'ver-pill', title: BUILD_SHA ? `${SCRIPT_VERSION} · ${BUILD_SHA}` : SCRIPT_VERSION }, `v${VERSION}`);
+  const alphaPill = el('span', { class: 'ver-pill alpha', hidden: CHANNEL !== 'alpha', title: BUILD_SHA ? `${SCRIPT_VERSION} · ${BUILD_SHA}` : SCRIPT_VERSION }, 'alpha');
+  const headTitle = el('span', { class: 'title-group' }, headAppName, versionPill, alphaPill);
+  bindLang(() => { headAppName.textContent = tr('appName'); });
+  const subCaption = el('div', { class: 'sub-caption' });
+  bindText(subCaption, 'subCaption');
+  const githubHeaderLink = el('a', { class: 'repo-pill', href: REPO_URL, target: '_blank', rel: 'noopener noreferrer' },
+    biIcon('github', 14), el('span', {}, 'realcwj/AutoDL-Helper'));
+  bindLang(() => { const t = tr('repoLabel'); githubHeaderLink.title = t; githubHeaderLink.setAttribute('aria-label', `${t}: realcwj/AutoDL-Helper`); });
+  const closeBtn = el('button', { type: 'button', class: 'close-btn', onclick: () => setPanelOpen(false) }, svgNode(ICON_CLOSE_SM));
+  bindLang(() => { const t = tr('close'); closeBtn.title = t; closeBtn.setAttribute('aria-label', t); });
+  panelBody.append(views.profile, views.tasks, views.create, views.mcp, views.settings, views.logs);
+  const topEdge = el('div', { class: 'top-edge', 'aria-hidden': 'true' },
+    el('div', { class: 'top-edge-layer top-edge-b1' }),
+    el('div', { class: 'top-edge-layer top-edge-b2' }),
+    el('div', { class: 'top-edge-layer top-edge-b3' }),
+    el('div', { class: 'top-edge-layer top-edge-wash' }));
+  const topBar = el('div', { class: 'top' },
+    topEdge,
+    el('header', { class: 'head' },
+      el('div', { class: 'title-group' }, headTitle, statusPill, debugPill),
+      el('div', { class: 'head-actions' }, githubHeaderLink, closeBtn)),
+    el('div', { class: 'header-meta' }, subCaption, statusLine),
+    tabs);
+  panel.append(panelBody, topBar);
+  const syncTopPadding = () => {
+    const h = topBar.offsetHeight;
+    if (h > 40) {
+      panelBody.style.paddingTop = `${h + 6}px`;
+      panelBody.style.scrollPaddingTop = `${h + 6}px`;
+    }
+  };
+  if (typeof ResizeObserver === 'function') new ResizeObserver(syncTopPadding).observe(topBar);
+  uiRoot.append(chatStack, noticeLayer, panel, launcher);
+  root.append(style, uiRoot);
+
+  // 真实液态玻璃 SVG SDF 位移折射引擎（支持边缘透镜折射、三通道 RGB 色散与无支持环境降级）

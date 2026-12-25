@@ -1,5 +1,6 @@
 .research/
 node_modules/
+dist/
 coverage/
 *.log
 AGENTS/

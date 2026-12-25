@@ -1,0 +1,165 @@
+name: Build & Release
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-main
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Verify build and unit tests
+        run: |
+          npm run check
+          npm test
+
+      - name: Decide release channel
+        id: meta
+        run: |
+          node -e '
+            const fs = require("fs");
+            const { execFileSync } = require("child_process");
+            const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
+            const version = String(pkg.version).trim();
+            const parseSemver = v => {
+              const m = String(v).trim().match(/^(\d+)\.(\d+)\.(\d+)$/);
+              return m ? m.slice(1).map(Number) : null;
+            };
+            const cmp = (a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+            const tagsRaw = execFileSync("git", ["tag", "--list"], { encoding: "utf8" });
+            const versionTags = tagsRaw.split("\n").map(s => s.trim()).filter(t => parseSemver(t));
+            versionTags.sort((a, b) => cmp(parseSemver(b), parseSemver(a)));
+            const prevTag = versionTags[0] || "";
+            const hasCurrentTag = versionTags.includes(version);
+            const cur = parseSemver(version);
+            const prev = prevTag ? parseSemver(prevTag) : null;
+            const isStable = !!cur && !hasCurrentTag && (!prev || cmp(cur, prev) > 0);
+            const out = process.env.GITHUB_OUTPUT;
+            fs.appendFileSync(out, `version=${version}\n`);
+            fs.appendFileSync(out, `prev_tag=${prevTag}\n`);
+            fs.appendFileSync(out, `is_stable=${isStable}\n`);
+            fs.appendFileSync(out, `next_patch=${cur[0]}.${cur[1]}.${cur[2] + 1}\n`);
+            console.log({ version, prevTag, isStable });
+          '
+
+      - name: Build stable and alpha artifacts
+        id: build
+        run: |
+          ALPHA_SEQ="${{ github.run_number }}"
+          ALPHA_VER="${{ steps.meta.outputs.next_patch }}-alpha.${ALPHA_SEQ}"
+          SHA="$(git rev-parse --short HEAD)"
+          echo "alpha_ver=${ALPHA_VER}" >> "$GITHUB_OUTPUT"
+          echo "sha=${SHA}" >> "$GITHUB_OUTPUT"
+          node scripts/build.mjs --channel=stable --out=dist/stable/autodl-helper.user.js --sha="${SHA}" --check
+          node scripts/build.mjs --channel=alpha --alpha-seq="${ALPHA_SEQ}" --out=dist/alpha/autodl-helper.user.js --sha="${SHA}" --check
+
+      - name: Configure git identity for tags
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - name: Publish formal version, alpha, and latest releases
+        if: steps.meta.outputs.is_stable == 'true'
+        run: |
+          VERSION="${{ steps.meta.outputs.version }}"
+          PREV_TAG="${{ steps.meta.outputs.prev_tag }}"
+          ALPHA_VER="${{ steps.build.outputs.alpha_ver }}"
+
+          if [ -n "$PREV_TAG" ]; then
+            node scripts/release-notes.mjs --channel=stable --tag="${VERSION}" --script-version="${VERSION}" --from="${PREV_TAG}" --to=HEAD --out=dist/version-notes.md
+            node scripts/release-notes.mjs --channel=stable --tag="latest" --script-version="${VERSION}" --from="${PREV_TAG}" --to=HEAD --out=dist/latest-notes.md
+          else
+            node scripts/release-notes.mjs --channel=stable --tag="${VERSION}" --script-version="${VERSION}" --from=NONE --to=HEAD --out=dist/version-notes.md
+            node scripts/release-notes.mjs --channel=stable --tag="latest" --script-version="${VERSION}" --from=NONE --to=HEAD --out=dist/latest-notes.md
+          fi
+          node scripts/release-notes.mjs --channel=alpha --tag="alpha" --script-version="${ALPHA_VER}" --from=NONE --to=HEAD --out=dist/alpha-notes.md
+
+          cp dist/stable/autodl-helper.user.js dist/autodl-helper.user.js
+
+          # 1. Create immutable formal version release (oldest among the three published timestamps)
+          git tag -a "${VERSION}" -m "Release ${VERSION}"
+          git push origin "${VERSION}"
+          gh release create "${VERSION}" dist/autodl-helper.user.js \
+            --repo "${REPO}" \
+            --title "${VERSION}" \
+            --notes-file dist/version-notes.md \
+            --latest=false
+
+          # 2. Wait and recreate alpha release so it sits right below latest and above formal versions
+          sleep 2
+          gh release delete alpha --repo "${REPO}" --yes || true
+          git tag -fa alpha -m "Alpha build ${ALPHA_VER}"
+          git push -f origin alpha
+          cp dist/alpha/autodl-helper.user.js dist/autodl-helper.user.js
+          gh release create alpha dist/autodl-helper.user.js \
+            --repo "${REPO}" \
+            --title "alpha" \
+            --notes-file dist/alpha-notes.md \
+            --prerelease \
+            --latest=false
+
+          # 3. Wait and recreate latest release last so published_at order is: latest -> alpha -> version(newest..oldest)
+          sleep 2
+          gh release delete latest --repo "${REPO}" --yes || true
+          git tag -fa latest -m "Latest release ${VERSION}"
+          git push -f origin latest
+          cp dist/stable/autodl-helper.user.js dist/autodl-helper.user.js
+          gh release create latest dist/autodl-helper.user.js \
+            --repo "${REPO}" \
+            --title "latest (${VERSION})" \
+            --notes-file dist/latest-notes.md \
+            --latest
+
+      - name: Update alpha release in place
+        if: steps.meta.outputs.is_stable != 'true'
+        run: |
+          ALPHA_VER="${{ steps.build.outputs.alpha_ver }}"
+          git fetch --tags --force
+          FROM_REF="latest"
+          if ! git rev-parse --verify --quiet "${FROM_REF}" >/dev/null; then
+            FROM_REF="${{ steps.meta.outputs.prev_tag }}"
+          fi
+          node scripts/release-notes.mjs --channel=alpha --tag="alpha" --script-version="${ALPHA_VER}" --from="${FROM_REF:-NONE}" --to=HEAD --out=dist/alpha-notes.md
+
+          git tag -fa alpha -m "Alpha build ${ALPHA_VER}"
+          git push -f origin alpha
+          cp dist/alpha/autodl-helper.user.js dist/autodl-helper.user.js
+
+          if gh release view alpha --repo "${REPO}" >/dev/null 2>&1; then
+            gh release edit alpha \
+              --repo "${REPO}" \
+              --title "alpha" \
+              --notes-file dist/alpha-notes.md \
+              --prerelease \
+              --latest=false
+            gh release upload alpha dist/autodl-helper.user.js --repo "${REPO}" --clobber
+          else
+            gh release create alpha dist/autodl-helper.user.js \
+              --repo "${REPO}" \
+              --title "alpha" \
+              --notes-file dist/alpha-notes.md \
+              --prerelease \
+              --latest=false
+          fi

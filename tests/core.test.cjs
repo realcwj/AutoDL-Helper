@@ -1,11 +1,19 @@
 'use strict';
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const distCode = fs.readFileSync(path.join(__dirname, '../dist/autodl-helper.user.js'), 'utf8');
+const distMod = { exports: {} };
+new Function('module', 'exports', distCode)(distMod, distMod.exports);
 const { Api, ApiError, Engine, fresh, compareVersion, sortMachines, createPayload, groupRegions,
   flattenImages, regionalGpuOptions, availableDrivers, instanceDisplay, cloneSourceConfig, clonePayload, cloneDataReady, applyCloneFilters,
   isGpuRunning, validateNew, canRemoveTask, removeTask, priceRange, matchesPrice,
-  I18N, detectBrowserLang, resolveLang, setLang, tr,
-  normalizeSettings, buildExportData, applyImportedConfig } = require('../autodl-helper.user.js');
+  I18N, DEFAULT_SETTINGS, detectBrowserLang, resolveLang, setLang, tr,
+  autoTaskName, startTask, pauseTask,
+  normalizeSettings, buildExportData, applyImportedConfig, resetConfigState,
+  LOG_MAX_ENTRIES, sanitizeLogMeta, maskAccount, appendLog, buildLogExportData, diagnoseMachines, formatProfileData, imageCascadeLevels,
+  CHANNEL, SCRIPT_VERSION } = distMod.exports;
 const copy = x => JSON.parse(JSON.stringify(x));
 const GB = 1024 ** 3;
 const config = () => ({ gpus: ['RTX 4090D', 'RTX 4090'], regions: [{ name: '北京', signs: ['bj'] }, { name: '西北', signs: ['west'] }],
@@ -625,4 +633,263 @@ test('配置导出与导入支持 JSON 往返、校验非法值并保护待核�
   assert.throws(() => applyImportedConfig(fresh(), { format: 'wrong', settings: {} }));
   assert.throws(() => applyImportedConfig(fresh(), { settings: { intervalSeconds: 2 } }));
   assert.throws(() => applyImportedConfig(fresh(), { tasks: [{ id: 'bad', kind: 'new', name: 'x', account: 'a', status: 'active', config: {} }] }));
+});
+
+test('重置配置恢复默认设置并清空数据，同时保留待核对任务避免重复下单', () => {
+  const s = {
+    version: 1,
+    nextCycleAt: 123456,
+    settings: { intervalSeconds: 30, sound: true, desktop: false, language: 'en', debugMode: true, debugMockStock: true },
+    tasks: [existing('e1'), { ...newTask('n-pending'), intent: { at: 100, machineId: 'm1' } }],
+    events: [{ id: 'ev1', text: 'x' }],
+    logs: [{ at: 1, text: 'log' }]
+  };
+  const res = resetConfigState(s);
+  assert.deepEqual(res, { kept: 1 });
+  assert.deepEqual(s.settings, DEFAULT_SETTINGS);
+  assert.equal(s.nextCycleAt, 0);
+  assert.deepEqual(s.events, []);
+  assert.deepEqual(s.logs, []);
+  assert.equal(s.tasks.length, 1);
+  assert.equal(s.tasks[0].id, 'n-pending');
+
+  const clean = {
+    version: 1,
+    nextCycleAt: 99,
+    settings: { ...DEFAULT_SETTINGS, sound: true, language: 'zh', debugMode: true },
+    tasks: [existing('e2')],
+    events: [{ id: 'ev2' }],
+    logs: [{ at: 2, text: 'log' }]
+  };
+  assert.deepEqual(resetConfigState(clean), { kept: 0 });
+  assert.deepEqual(clean.settings, DEFAULT_SETTINGS);
+  assert.deepEqual(clean.tasks, []);
+});
+
+test('任务默认待启动，支持暂停、重新启动、自动命名、备份还原及待核对保护', async () => {
+  assert.equal(autoTaskName(['vGPU-32GB'], 1, [{ name: '西北B区' }]), 'vGPU-32GB · 西北B区');
+  assert.equal(autoTaskName(['RTX 4090', 'RTX 4090D'], 2, [{ name: '北京B区' }, { name: '西北B区' }]), 'RTX 4090×2+1 · 北京B区+1');
+  assert.equal(autoTaskName([], 1, []), '');
+
+  const s = fresh();
+  s.tasks.push({ ...newTask('n1'), marker: 'ADLH-1', status: 'idle', message: 'ready' });
+  const rStart = startTask(s, 'n1', () => 'ADLH-2', 100);
+  assert.deepEqual(rStart, { restarting: false, name: 'n1', targetRuns: 1 });
+  assert.equal(s.tasks[0].status, 'active');
+
+  const rPause = pauseTask(s, 'n1', 200);
+  assert.deepEqual(rPause, { hadIntent: false, name: 'n1' });
+  assert.equal(s.tasks[0].status, 'idle');
+  assert.equal(s.tasks[0].pausedAt, 200);
+
+  // 备份与导入保留 idle / pausedAt / runCount 状态
+  s.tasks[0].runCount = 2;
+  const exported = buildExportData(s, '2026-12-25T00:00:00.000Z');
+  const dst = fresh();
+  applyImportedConfig(dst, exported, 300);
+  assert.equal(dst.tasks[0].status, 'idle');
+  assert.equal(dst.tasks[0].pausedAt, 200);
+  assert.equal(dst.tasks[0].runCount, 2);
+
+  // 已完成的新实例任务再次启动会生成新 marker 并清理上次实例信息
+  dst.tasks[0].status = 'success';
+  dst.tasks[0].instanceUuid = 'inst-old';
+  dst.tasks[0].simulated = true;
+  dst.tasks[0].quote = { gpuHourlyMilli: 1000, diskDailyMilli: 100 };
+  const rRestart = startTask(dst, 'n1', () => 'ADLH-NEW', 400);
+  assert.equal(rRestart.restarting, true);
+  assert.equal(dst.tasks[0].status, 'active');
+  assert.equal(dst.tasks[0].marker, 'ADLH-NEW');
+  assert.equal(dst.tasks[0].instanceUuid, undefined);
+  assert.equal(dst.tasks[0].quote, undefined);
+  assert.equal(dst.tasks[0].simulated, false);
+  assert.equal(dst.tasks[0].runCount, 3);
+
+  // 暂停中的在途创建任务仍受只读核对保护，禁止删除或重新启动
+  const f = fixture([{ ...newTask('n-intent'), status: 'active', marker: 'ADLH-X', intent: { at: 10, machineId: 'm1' } }], {
+    instances: async () => [],
+    create: async () => { throw new Error('must not create'); }
+  });
+  await f.update(st => pauseTask(st, 'n-intent', 50));
+  assert.equal(f.read().tasks[0].status, 'idle');
+  assert.equal(canRemoveTask(f.read().tasks[0]), false);
+  await assert.rejects(() => f.update(st => startTask(st, 'n-intent')));
+  await f.engine.tick();
+  assert.equal(f.calls.some(c => c[0] === 'create'), false);
+  assert.equal(f.read().tasks[0].status, 'idle');
+});
+
+test('支持指定运行次数连续执行并在完成后停止，暂停恢复保留剩余次数', async () => {
+  const f = fixture([{ ...newTask('batch'), status: 'idle', marker: 'ADLH-B0' }], {
+    instances: async () => [],
+    machines: async () => []
+  });
+  await f.update(s => { s.settings.debugMode = true; s.settings.debugMockStock = true; });
+  assert.equal(startTask(fresh(), 'none', undefined, 0, 0), null);
+  await assert.rejects(() => f.update(s => startTask(s, 'batch', undefined, 100, 0)));
+  await f.update(s => startTask(s, 'batch', undefined, 100, 2));
+  assert.equal(f.read().tasks[0].targetRuns, 2);
+  assert.equal(f.read().tasks[0].completedRuns, 0);
+
+  await f.engine.tick();
+  const after1 = f.read().tasks[0];
+  assert.equal(after1.status, 'active');
+  assert.equal(after1.completedRuns, 1);
+  assert.equal(after1.targetRuns, 2);
+  assert.notEqual(after1.marker, 'ADLH-B0');
+
+  // 中途暂停再默认运行，应保留 1/2 进度并继续第 2 次
+  await f.update(s => pauseTask(s, 'batch', 200));
+  await f.update(s => startTask(s, 'batch', undefined, 250));
+  assert.equal(f.read().tasks[0].targetRuns, 2);
+  assert.equal(f.read().tasks[0].completedRuns, 1);
+
+  await f.engine.tick();
+  const after2 = f.read().tasks[0];
+  assert.equal(after2.status, 'success');
+  assert.equal(after2.completedRuns, 2);
+  assert.equal(after2.targetRuns, 2);
+});
+
+test('诊断日志支持脱敏、容量上限、主机内存与筛选诊断及导出诊断包', async () => {
+  const dirty = {
+    token: 'abc',
+    Authorization: 'Bearer xyz',
+    nested: { cookie: 'sid=1', jwt: 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.signature123', ok: 'keep' },
+    long: 'x'.repeat(500)
+  };
+  const clean = sanitizeLogMeta(dirty);
+  assert.equal(clean.token, '[redacted]');
+  assert.equal(clean.Authorization, '[redacted]');
+  assert.equal(clean.nested.cookie, '[redacted]');
+  assert.equal(clean.nested.jwt, '[redacted]');
+  assert.equal(clean.nested.ok, 'keep');
+  assert.ok(clean.long.length <= 401);
+  assert.equal(maskAccount('1234567890abcdef:sub1'), '1234…cdef:sub1');
+
+  const s = fresh();
+  for (let i = 0; i < LOG_MAX_ENTRIES + 25; i++) {
+    appendLog(s, 1000 + i, `entry-${i}`, 'neutral', 'engine', { i, secret: 'nope' });
+  }
+  assert.equal(s.logs.length, LOG_MAX_ENTRIES);
+  assert.equal(s.logs[0].text, `entry-${LOG_MAX_ENTRIES + 24}`);
+  assert.equal(s.logs[0].scope, 'engine');
+  assert.equal(s.logs[0].meta.secret, '[redacted]');
+
+  const c = { ...config(), minMemoryGb: 64 };
+  const diag = diagnoseMachines([
+    machine({ machine_id: 'ok1', mem_per_gpu: 48 * GB }),
+    machine({ machine_id: 'low-ram', mem_per_gpu: 16 * GB }),
+    machine({ machine_id: 'old-drv', mem_per_gpu: 48 * GB, driver_version: '535.10' })
+  ], c);
+  assert.equal(diag.total, 3);
+  assert.equal(diag.matched, 1);
+  assert.deepEqual(diag.memStats, { minGb: 32, maxGb: 96, requiredGb: 64 });
+  assert.equal(diag.skipped.memory, 1);
+  assert.equal(diag.skipped.driver, 1);
+  assert.equal(diag.sampleRejected.length, 2);
+
+  const traces = [];
+  const api = new Api(() => ({ token: 'my-secret-token', account: '1234567890abcdef:', appVersion: '1.0' }), async () => ({
+    ok: true, status: 200,
+    json: async () => ({ code: 'Success', data: { list: [{ uuid: 'u1' }], page_size: 90, result_total: 1 } })
+  }), entry => traces.push(entry));
+  await api.instances('1234567890abcdef:');
+  assert.equal(traces.length, 1);
+  assert.equal(traces[0].scope, 'api');
+  assert.equal(traces[0].meta.count, 1);
+  assert.equal(JSON.stringify(traces).includes('my-secret-token'), false);
+
+  s.tasks.push({ ...newTask('exp1'), account: '1234567890abcdef:' });
+  const exported = buildLogExportData(s, { urlPath: '/market/list', jsHeap: { usedMB: 12.3, totalMB: 20, limitMB: 1024, ratio: 1.2 } }, '2026-12-25T15:00:00.000Z');
+  assert.equal(exported.format, 'autodl-helper-logs');
+  assert.equal(exported.env.jsHeap.usedMB, 12.3);
+  assert.equal(exported.tasks[0].account, '1234…cdef');
+  assert.equal(exported.logs.length, LOG_MAX_ENTRIES);
+  assert.equal(exported.logs[0].time, new Date(1000 + LOG_MAX_ENTRIES + 24).toISOString());
+});
+
+test('个人信息格式化保留全部固定字段，空项留空且调用 GET 接口读取三类数据', async () => {
+  const empty = formatProfileData(null, null, null);
+  assert.equal(empty.walletCards.length, 4);
+  assert.equal(empty.basicFields.length, 10);
+  assert.equal(empty.memberFields.length, 11);
+  assert.equal(empty.walletFields.length, 7);
+  assert.ok(empty.walletCards.every(c => c.value === ''));
+  assert.ok(empty.basicFields.every(f => f.value === ''));
+  assert.ok(empty.memberFields.every(f => f.value === ''));
+  assert.ok(empty.walletFields.every(f => f.value === ''));
+
+  const full = formatProfileData(
+    { id: 123456, username: 'alice', nickname: '', uuid: 'u-1', status: 'normal', phone_area: '+86', phone: '138****0000', email: '', open_id_bind_at: '2025-01-01T00:00:00+08:00', max_instance_num: 30, sub_user_num: 10, private_image_num: 20 },
+    { member_level: 'member_user', growth_value: 61, level_acq_mode: 'vip_student', member_deadline: null, real_name: 1, student: 1, enterprise: 0, student_deadline: '2027-12-23T03:13:14+08:00', education_email: 'a@edu.cn' },
+    { assets: 30330, blocked_asset: 1200, voucher_balance: 5000, available_coupon_num: 2, accumulate: 80670, total_recharge_asset: 111000, remittance_code: 'ADL001' }
+  );
+  assert.equal(full.walletCards[0].value, '¥30.33');
+  assert.equal(full.walletCards[1].value, '¥1.20');
+  assert.equal(full.walletCards[2].value, '¥5.00');
+  assert.equal(full.basicFields.find(f => f.key === 'nickname').value, '');
+  assert.equal(full.basicFields.find(f => f.key === 'email').value, '');
+  assert.equal(full.memberFields.find(f => f.key === 'memberLevel').value, '炼丹会员');
+  assert.equal(full.memberFields.find(f => f.key === 'memberDeadline').value, '');
+  assert.equal(full.memberFields.find(f => f.key === 'student').value, '已认证');
+  assert.equal(full.memberFields.find(f => f.key === 'enterprise').value, '未认证');
+  assert.equal(full.walletFields.find(f => f.key === 'remittance').value, 'ADL001');
+
+  const seen = [];
+  const api = new Api(() => ({ token: 'tok', account: 'acc', appVersion: '1.0' }), async (path, req) => {
+    seen.push([req.method, path]);
+    return { ok: true, status: 200, json: async () => ({ code: 'Success', data: {} }) };
+  });
+  await api.userDetail('acc');
+  await api.memberDetail('acc');
+  await api.wallet('acc');
+  assert.deepEqual(seen, [
+    ['GET', '/api/v1/user/detail'],
+    ['GET', '/api/v1/user/member/detail'],
+    ['GET', '/api/v1/wallet']
+  ]);
+});
+
+test('官方基础镜像级联树逐级筛选并生成叶子镜像信息', () => {
+  const tree = [
+    {
+      label_name: 'PyTorch',
+      children: [
+        {
+          label_name: '2.8.0',
+          children: [
+            {
+              label_name: '3.12(ubuntu22.04)',
+              children: [
+                { label_name: { uuid: 'img-128', v: '12.8', chip_corp: 'nvidia', cpu_arch: 'x86' } },
+                { label_name: { uuid: 'img-124', v: '12.4', chip_corp: 'nvidia', cpu_arch: 'x86' } }
+              ]
+            }
+          ]
+        },
+        { label_name: '2.5.1', children: [] }
+      ]
+    },
+    { label_name: 'TensorFlow', children: [] }
+  ];
+  const s0 = imageCascadeLevels(tree, []);
+  assert.equal(s0.levels.length, 1);
+  assert.equal(s0.leaf, null);
+  assert.deepEqual(s0.levels[0].options.map(o => o.label), ['PyTorch', 'TensorFlow']);
+
+  const s2 = imageCascadeLevels(tree, ['PyTorch', '2.8.0']);
+  assert.equal(s2.levels.length, 3);
+  assert.equal(s2.leaf, null);
+
+  const s4 = imageCascadeLevels(tree, ['PyTorch', '2.8.0', '3.12(ubuntu22.04)', '12.8']);
+  assert.equal(s4.levels.length, 4);
+  assert.equal(s4.leaf.uuid, 'img-128');
+  assert.equal(s4.leaf.name, 'PyTorch / 2.8.0 / 3.12(ubuntu22.04) / 12.8');
+  assert.equal(s4.leaf.cuda, '12.8');
+});
+
+test('构建产物保留通道标识与版本元数据', () => {
+  assert.ok(['stable', 'alpha'].includes(CHANNEL));
+  assert.ok(String(SCRIPT_VERSION).length > 0);
 });
