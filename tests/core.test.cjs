@@ -352,7 +352,7 @@ test('在途创建取消后不能移除，返回 UUID 仍保留且之后可以�
   const f = fixture([newTask('b')], { create: async () => {
     await f.update(s => { s.tasks[0].status = 'cancelled'; });
     assert.equal(canRemoveTask(f.read().tasks[0]), false);
-    await assert.rejects(f.update(s => removeTask(s, 'b')), /暂不能移除/);
+    await assert.rejects(f.update(s => removeTask(s, 'b')), /暂不可删除/);
     return 'paid-instance';
   } });
   await f.engine.tick(); const saved = f.read().tasks[0];
