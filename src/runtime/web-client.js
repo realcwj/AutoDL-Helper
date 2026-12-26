@@ -13,6 +13,14 @@
   let webReady = false;
   let seenEventKeys = new Set();
   let eventsBootstrapped = false;
+  let pendingAuthLang = '';
+  try {
+    const savedLang = localStorage.getItem('adlh_web_lang');
+    if (savedLang === 'zh' || savedLang === 'en') {
+      pendingAuthLang = savedLang;
+      setLang(savedLang);
+    }
+  } catch {}
   const runner = true;
 
   function eventKey(e) {
@@ -327,27 +335,67 @@
     if (webAuthOverlay && webAuthOverlay.dataset.mode === (isSetup ? 'setup' : 'login')) return;
     hideWebAuthGate();
     const errEl = el('p', { class: 'web-auth-err', hidden: true });
+    let lastErrKey = '';
+    let lastErrVars = null;
     const userInp = el('input', { type: 'text', autocomplete: 'username', value: isSetup ? 'admin' : '', placeholder: 'admin', required: true });
     const pwdInp = el('input', { type: 'password', autocomplete: isSetup ? 'new-password' : 'current-password', required: true });
     const confirmInp = isSetup ? el('input', { type: 'password', autocomplete: 'new-password', required: true }) : null;
-    const submitBtn = el('button', { type: 'submit', class: 'primary' }, tr(isSetup ? 'webAuthSetupBtn' : 'webAuthLoginBtn'));
+    const submitBtn = el('button', { type: 'submit', class: 'primary' });
+    const eyebrow = isSetup ? el('span', { class: 'web-auth-eyebrow' }) : null;
+    const titleEl = el('strong');
+    const descEl = el('span');
+    const userLblText = el('span');
+    const pwdLblText = el('span');
+    const confirmLblText = confirmInp ? el('span') : null;
+    const langZhBtn = el('button', { type: 'button', 'aria-label': '切换为简体中文' }, '中');
+    const langEnBtn = el('button', { type: 'button', 'aria-label': 'Switch to English' }, 'EN');
+    const langBar = el('div', { class: 'web-auth-lang', role: 'group', 'aria-label': 'Language' }, langZhBtn, langEnBtn);
+
+    function syncAuthTexts() {
+      const langNow = resolveLang(pendingAuthLang || read().settings?.language);
+      setLang(langNow);
+      langZhBtn.classList.toggle('selected', langNow === 'zh');
+      langEnBtn.classList.toggle('selected', langNow === 'en');
+      if (eyebrow) eyebrow.textContent = tr('webAuthSetupEyebrow');
+      titleEl.textContent = tr(isSetup ? 'webAuthSetupTitle' : 'webAuthLoginTitle');
+      descEl.textContent = tr(isSetup ? 'webAuthSetupDesc' : 'webAuthLoginDesc');
+      userLblText.textContent = tr('webAuthUsername');
+      pwdLblText.textContent = tr('webAuthPassword');
+      pwdInp.placeholder = isSetup ? tr('webAuthPasswordPh') : '';
+      if (confirmLblText) confirmLblText.textContent = tr('webAuthPasswordConfirm');
+      if (confirmInp) confirmInp.placeholder = tr('webAuthPasswordConfirmPh');
+      submitBtn.textContent = tr(isSetup ? 'webAuthSetupBtn' : 'webAuthLoginBtn');
+      if (lastErrKey && !errEl.hidden) errEl.textContent = tr(lastErrKey, lastErrVars || {});
+    }
+    const pickAuthLang = next => {
+      pendingAuthLang = next;
+      try { localStorage.setItem('adlh_web_lang', next); } catch {}
+      syncAuthTexts();
+    };
+    langZhBtn.addEventListener('click', () => pickAuthLang('zh'));
+    langEnBtn.addEventListener('click', () => pickAuthLang('en'));
+
     const form = el('form', { class: 'web-auth-form' },
-      el('label', {}, tr('webAuthUsername'), userInp),
-      el('label', {}, tr('webAuthPassword'), pwdInp),
-      ...(confirmInp ? [el('label', {}, tr('webAuthPasswordConfirm'), confirmInp)] : []),
+      el('label', {}, userLblText, userInp),
+      el('label', {}, pwdLblText, pwdInp),
+      ...(confirmInp ? [el('label', {}, confirmLblText, confirmInp)] : []),
       errEl,
       submitBtn);
     form.addEventListener('submit', async e => {
       e.preventDefault();
       errEl.hidden = true;
+      lastErrKey = '';
+      lastErrVars = null;
       const username = userInp.value.trim();
       const password = pwdInp.value;
       if (!username || !password || (isSetup && password.length < 6)) {
+        lastErrKey = 'webAuthRequired';
         errEl.textContent = tr('webAuthRequired');
         errEl.hidden = false;
         return;
       }
       if (isSetup && password !== confirmInp.value) {
+        lastErrKey = 'webAuthMismatch';
         errEl.textContent = tr('webAuthMismatch');
         errEl.hidden = false;
         return;
@@ -362,26 +410,39 @@
         webAdminStatus.authenticated = true;
         webAdminStatus.username = username;
         hideWebAuthGate();
-        await hydrateWebWorkspace();
+        await hydrateWebWorkspace({ applyAuthLang: isSetup || Boolean(pendingAuthLang) });
       } catch (err) {
-        errEl.textContent = tr('webAuthFailed', { msg: err.message || String(err) });
+        lastErrKey = 'webAuthFailed';
+        lastErrVars = { msg: err.message || String(err) };
+        errEl.textContent = tr('webAuthFailed', lastErrVars);
         errEl.hidden = false;
       } finally {
         submitBtn.disabled = false;
       }
     });
+    const iconBadge = el('div', { class: 'web-auth-icon', 'aria-hidden': 'true' }, biIcon(isSetup ? 'patchCheck' : 'personCircle', 22));
     const card = el('div', { class: 'web-auth-card' },
+      langBar,
       el('div', { class: 'web-auth-head' },
-        el('strong', {}, tr(isSetup ? 'webAuthSetupTitle' : 'webAuthLoginTitle')),
-        el('span', {}, tr(isSetup ? 'webAuthSetupDesc' : 'webAuthLoginDesc'))),
+        iconBadge,
+        eyebrow,
+        titleEl,
+        descEl),
       form);
+    syncAuthTexts();
     webAuthOverlay = el('div', { class: 'web-auth-screen', 'data-mode': isSetup ? 'setup' : 'login' }, card);
     root.append(webAuthOverlay);
     setTimeout(() => (isSetup ? pwdInp : userInp).focus(), 30);
   }
-  async function hydrateWebWorkspace() {
+  async function hydrateWebWorkspace({ applyAuthLang = false } = {}) {
     const snap = await apiJson('/api/state');
     applyServerSnapshot(snap);
+    if (applyAuthLang && pendingAuthLang && (read().settings?.language === 'auto' || read().settings?.language !== pendingAuthLang)) {
+      const chosen = pendingAuthLang;
+      await update(s => {
+        s.settings = normalizeSettings({ ...(s.settings || {}), language: chosen });
+      });
+    }
     openEventStream();
     void flushTraces();
     if (!webReady) {
