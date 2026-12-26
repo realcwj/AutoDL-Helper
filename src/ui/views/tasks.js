@@ -95,7 +95,12 @@
         const runTimes = async times => {
           closeRunMenus();
           if (isRestart && ['new', 'clone'].includes(t.kind) && !t.simulated && t.instanceUuid) {
-            if (!window.confirm(tr('confirmRestartNew', { uuid: t.instanceUuid }))) return;
+            const ok = await openConfirmDialog({
+              title: tr('taskConfirmTitleRestart'),
+              desc: tr('confirmRestartNew', { uuid: t.instanceUuid }),
+              confirmText: tr('btnRestartTask')
+            });
+            if (!ok) return;
           }
           const res = await update(st => {
             const out = startTask(st, t.id, undefined, Date.now(), times);
@@ -264,7 +269,13 @@
         ...(event?.error ? [el('div', { class: 'task-error-note' }, tr('metaEventRetry', { error: event.error }))] : []));
       if (t.intent && Date.now() - t.intent.at > 120_000) {
         card.append(el('div', { class: 'task-actions-footer' }, button(tr(active(t) ? 'btnReconcileRetry' : 'btnReconcileDone'), safeAction(async () => {
-          if (!window.confirm(tr(active(t) ? 'confirmReconcileActive' : 'confirmReconcileCancel', { marker: t.marker }))) return;
+          const ok = await openConfirmDialog({
+            title: tr('taskConfirmTitleReconcile'),
+            desc: tr(active(t) ? 'confirmReconcileActive' : 'confirmReconcileCancel', { marker: t.marker }),
+            confirmText: tr('confirmOk'),
+            danger: true
+          });
+          if (!ok) return;
           await update(s => { const task = s.tasks.find(x => x.id === t.id); if (task && !task.instanceUuid && task.intent?.at === t.intent.at) {
             task.intent = null; task.nextAt = 0; task.message = tr(active(task) ? 'msgReconcileClearedActive' : task.status === 'cancelled' ? 'msgReconcileClearedCancel' : 'msgPausedByUser');
           } });

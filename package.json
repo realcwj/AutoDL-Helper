@@ -15,10 +15,13 @@
   },
   "license": "SEE LICENSE IN LICENSE",
   "scripts": {
-    "build": "node scripts/build.mjs --channel=stable",
-    "build:alpha": "node scripts/build.mjs --channel=alpha",
-    "check": "node scripts/build.mjs --channel=stable && node --check dist/autodl-helper.user.js",
-    "test": "node scripts/build.mjs --channel=stable && node --test tests/*.test.cjs"
+    "build": "node scripts/build.mjs --target=userscript --channel=stable",
+    "build:alpha": "node scripts/build.mjs --target=userscript --channel=alpha",
+    "build:web": "node scripts/build.mjs --target=web --channel=stable",
+    "build:server": "node scripts/build.mjs --target=server-core --channel=stable",
+    "start": "node src/server/index.js",
+    "check": "node scripts/build.mjs --target=userscript --channel=stable && node --check dist/autodl-helper.user.js && node scripts/build.mjs --target=web --channel=stable && node --check dist/web/app.js && node scripts/build.mjs --target=server-core --channel=stable && node --check dist/server/core.mjs",
+    "test": "node scripts/build.mjs --target=userscript --channel=stable && node scripts/build.mjs --target=web --channel=stable && node scripts/build.mjs --target=server-core --channel=stable && node --test tests/*.test.cjs"
   },
   "userscript": {
     "name": "AutoDL 助手",

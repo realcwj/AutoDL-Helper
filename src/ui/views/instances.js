@@ -107,8 +107,7 @@
       return;
     }
     if (!force && sshKeyState.loading && sshKeyState.account === s.account) return;
-    let uidVal = 0;
-    try { uidVal = JSON.parse(localStorage.getItem('user') || '{}').id || 0; } catch {}
+    let uidVal = getSessionUid();
     if (!uidVal && profileState.user?.id) uidVal = profileState.user.id;
     const gen = ++sshKeyGen;
     sshKeyState.account = s.account;

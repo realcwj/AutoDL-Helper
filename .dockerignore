@@ -1,0 +1,11 @@
+.git
+.github
+AGENTS
+docs
+tests
+dist
+node_modules
+*.md
+*.log
+.DS_Store
+docker-compose.yml

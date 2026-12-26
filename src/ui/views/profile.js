@@ -25,9 +25,10 @@
     if (checkLabel) checkLabel.textContent = tr('profileCheckLogin');
     img.alt = tr('profileWxTitle');
     const hasQr = Boolean(wxState.qrcodeUrl);
+    const qrSrc = hasQr ? resolveWxQrImageUrl(wxState.qrcodeUrl) : '';
     const hasContent = Boolean(wxState.qrContent);
     img.hidden = !hasQr;
-    if (hasQr && img.getAttribute('src') !== wxState.qrcodeUrl) img.setAttribute('src', wxState.qrcodeUrl);
+    if (hasQr && img.getAttribute('src') !== qrSrc) img.setAttribute('src', qrSrc);
     if (!hasQr) img.removeAttribute('src');
     if (linkRow) linkRow.hidden = !hasContent;
     if (linkInput) linkInput.value = hasContent ? wxState.qrContent : '';
@@ -61,7 +62,7 @@
       overlayText.textContent = tr('profileWxSuccess');
       overlay.append(biIcon('checkLg', 26), overlayText);
       statusWrap.className = 'profile-wx-status tone-ok';
-      statusText.textContent = (location.pathname === '/login' || location.pathname === '/wx-login')
+      statusText.textContent = (CAN_SYNC_CONSOLE_PAGE && (location.pathname === '/login' || location.pathname === '/wx-login'))
         ? tr('profileWxRedirecting')
         : tr('profileWxSuccess');
     } else if (wxState.status === 'expired') {
@@ -110,22 +111,21 @@
         updateWxCardUi();
         const { token } = await api.wxPassport(res.ticket.trim(), {});
         if (gen !== wxGeneration) return;
-        localStorage.setItem('token', token);
-        if (res.user && typeof res.user === 'object') {
-          localStorage.setItem('user', JSON.stringify(formatStoredUser(res.user)));
-        }
+        await saveRuntimeSession({ token, user: res.user });
         wxState.status = 'success';
         updateWxCardUi();
         pushBubble(tr('profileWxLoginOkBubble'), 'ok');
-        if (location.pathname === '/login' || location.pathname === '/wx-login') {
+        if (CAN_SYNC_CONSOLE_PAGE && (location.pathname === '/login' || location.pathname === '/wx-login')) {
           setTimeout(() => {
-            if (localStorage.getItem('token')) location.assign('/console/homepage/personal');
+            if (session().token) location.assign('/console/homepage/personal');
           }, 700);
           return;
         }
-        wxSyncNeeded = true;
+        wxSyncNeeded = CAN_SYNC_CONSOLE_PAGE;
         renderTasks();
         await loadProfile(true);
+        if (typeof syncCreateSpecOptions === 'function') syncCreateSpecOptions();
+        if (session().token) autoLoad('regions', loadRegions, 0);
         return;
       }
       scheduleWxPoll(gen);
@@ -294,8 +294,7 @@
     if (!isDebug && s.token && s.account) {
       try { await api.logout(s.account); } catch { /* 即使服务端退出异常仍清理本地会话 */ }
     }
-    localStorage.removeItem('token');
-    localStorage.removeItem('user');
+    await clearRuntimeSession();
     wxSyncNeeded = false;
     profileGeneration++;
     Object.assign(profileState, { account: '', loggedIn: false, loading: false, fetchedAt: 0, user: null, member: null, wallet: null, errors: [] });
@@ -319,14 +318,14 @@
       const loginLink = el('a', { class: 'btn-link', href: 'https://www.autodl.com/login', target: '_self', rel: 'noopener noreferrer' },
         biIcon('boxArrowInRight', 13), loginLabel);
       const infoTitle = el('strong', {}, tr('profileLoggedOutTitle'));
-      const infoDesc = el('p', {}, tr('profileLoggedOutDesc'));
+      const infoDesc = el('p', {}, IS_WEB ? tr('profileWxWebHint') : tr('profileLoggedOutDesc'));
       const checkBtn = iconButton(tr('profileCheckLogin'), 'reset', () => { void loadProfile(true); }, '', false, 12);
       const checkLabel = checkBtn.querySelector('span');
       const infoCol = el('div', { class: 'profile-empty-info' },
         biIcon('personCircle', 34),
         infoTitle,
         infoDesc,
-        el('div', { class: 'profile-empty-actions' }, loginLink, checkBtn));
+        el('div', { class: 'profile-empty-actions' }, IS_WEB ? checkBtn : loginLink, IS_WEB ? null : checkBtn));
       const wxCard = buildWxLoginCard();
       Object.assign(wxQrNodes, { infoTitle, infoDesc, loginLabel, checkLabel });
       views.profile.replaceChildren(el('div', { class: 'profile-empty' }, infoCol, wxCard));

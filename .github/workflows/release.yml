@@ -8,6 +8,7 @@ on:
 
 permissions:
   contents: write
+  packages: write
 
 concurrency:
   group: release-main
@@ -77,6 +78,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
       - name: Publish formal version, alpha, and latest releases
+        id: stable_pub
         if: steps.meta.outputs.is_stable == 'true'
         run: |
           VERSION="${{ steps.meta.outputs.version }}"
@@ -141,6 +143,7 @@ jobs:
             --latest
 
       - name: Update alpha release in place
+        id: alpha_pub
         if: steps.meta.outputs.is_stable != 'true'
         run: |
           NEXT_PATCH="${{ steps.meta.outputs.next_patch }}"
@@ -154,6 +157,7 @@ jobs:
           node scripts/version-manifest.mjs --channel=alpha --base="${NEXT_PATCH}" --sha="${SHA}" --from="${FROM_REF:-NONE}" --to=HEAD --prev=dist/prev-alpha-version.json --out=dist/version.json --meta-out=dist/alpha-meta.json
           ALPHA_SEQ="$(node -e 'console.log(JSON.parse(require("fs").readFileSync("dist/alpha-meta.json","utf8")).seq)')"
           ALPHA_VER="$(node -e 'console.log(JSON.parse(require("fs").readFileSync("dist/alpha-meta.json","utf8")).version)')"
+          echo "alpha_seq=${ALPHA_SEQ}" >> "$GITHUB_OUTPUT"
           node scripts/build.mjs --channel=alpha --alpha-seq="${ALPHA_SEQ}" --out=dist/alpha/autodl-helper.user.js --sha="${SHA}" --check
           node scripts/release-notes.mjs --channel=alpha --tag="alpha" --script-version="${ALPHA_VER}" --from="${FROM_REF:-NONE}" --to=HEAD --out=dist/alpha-notes.md
 
@@ -177,3 +181,64 @@ jobs:
               --prerelease \
               --latest=false
           fi
+
+      - name: Set lowercase GHCR image name
+        id: ghcr
+        run: |
+          IMAGE="ghcr.io/$(echo "${REPO}" | tr '[:upper:]' '[:lower:]')"
+          echo "image=${IMAGE}" >> "$GITHUB_OUTPUT"
+
+      - name: Setup QEMU
+        uses: docker/setup-qemu-action@v3
+
+      - name: Setup Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Login to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push alpha Docker image (post-release alpha.1)
+        if: steps.meta.outputs.is_stable == 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          build-args: |
+            CHANNEL=alpha
+            ALPHA_SEQ=1
+            BUILD_SHA=${{ steps.build.outputs.sha }}
+          tags: |
+            ${{ steps.ghcr.outputs.image }}:alpha
+
+      - name: Build and push stable Docker images (version + latest)
+        if: steps.meta.outputs.is_stable == 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          build-args: |
+            CHANNEL=stable
+            BUILD_SHA=${{ steps.build.outputs.sha }}
+          tags: |
+            ${{ steps.ghcr.outputs.image }}:${{ steps.meta.outputs.version }}
+            ${{ steps.ghcr.outputs.image }}:latest
+
+      - name: Build and push alpha Docker image (in-place)
+        if: steps.meta.outputs.is_stable != 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          build-args: |
+            CHANNEL=alpha
+            ALPHA_SEQ=${{ steps.alpha_pub.outputs.alpha_seq }}
+            BUILD_SHA=${{ steps.build.outputs.sha }}
+          tags: |
+            ${{ steps.ghcr.outputs.image }}:alpha

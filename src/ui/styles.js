@@ -459,10 +459,42 @@
     .run-stepper input::-webkit-inner-spin-button,.run-stepper input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
     .run-stepper input:focus{background:var(--input-bg-focus);box-shadow:none}
     .split-menu .run-go{padding:5px 12px;font-size:12px;font-weight:600;border-radius:9999px;white-space:nowrap}
-    .mcp-placeholder{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;min-height:240px;margin-top:8px;border-radius:20px;background:var(--empty-bg);border:1px dashed var(--empty-border);color:var(--fg-muted);text-align:center}
+    .mcp-placeholder{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;min-height:260px;margin-top:8px;padding:28px 24px;border-radius:20px;background:var(--empty-bg);border:1px dashed var(--empty-border);color:var(--fg-muted);text-align:center}
     .mcp-placeholder .bi{color:var(--fg-subtle);opacity:.72}
-    .mcp-placeholder strong{font-size:15px;font-weight:650;color:var(--fg-strong)}
-    .mcp-placeholder span{font-size:13px;color:var(--fg-muted)}
+    .mcp-placeholder strong{font-size:15.5px;font-weight:650;color:var(--fg-strong)}
+    .mcp-placeholder .mcp-placeholder-desc{max-width:460px;font-size:13px;line-height:1.6;color:var(--fg-muted)}
+    .mcp-placeholder .btn-link{margin-top:4px;padding:7px 14px;border-radius:9999px;font-size:12.5px;text-decoration:none;display:inline-flex;align-items:center;gap:6px}
+    .mcp-web-wrap{display:flex;flex-direction:column;gap:12px}
+    .mcp-web-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap}
+    .mcp-web-title{display:flex;align-items:center;gap:8px;font-size:15px;font-weight:700;color:var(--fg-strong)}
+    .mcp-web-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+    .mcp-web-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+    .mcp-web-input{flex:1 1 220px;min-width:0;height:34px;padding:0 11px;border-radius:10px;border:1px solid var(--input-border);background:var(--input-bg);color:var(--fg-strong);font:12px/1.35 ui-monospace,SFMono-Regular,Consolas,monospace;box-sizing:border-box}
+    .mcp-web-pre{margin:0;padding:12px;border-radius:12px;border:1px solid var(--surface-border);background:var(--surface);color:var(--fg);font:12px/1.55 ui-monospace,SFMono-Regular,Consolas,monospace;white-space:pre-wrap;word-break:break-all;overflow-x:auto}
+    .mcp-web-tools{display:flex;flex-wrap:wrap;gap:6px}
+    .mcp-web-tool{padding:3px 9px;border-radius:9999px;border:1px solid var(--chip-border);background:var(--chip-bg);color:var(--fg-muted);font:11.5px/1.4 ui-monospace,SFMono-Regular,Consolas,monospace}
+    .mcp-web-tool.is-write{border-color:var(--accent-amber-border);background:var(--accent-amber-bg);color:var(--accent-amber)}
+    .mcp-web-tool.is-off{opacity:.48}
+    .mcp-web-warn{padding:9px 12px;border-radius:12px;border:1px solid var(--accent-amber-border);background:var(--accent-amber-bg);color:var(--accent-amber);font-size:12px;line-height:1.5}
+    .mcp-web-switches{display:flex;flex-direction:column;gap:8px}
+    .root.is-web{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box;pointer-events:auto}
+    .root.is-web .panel{margin:0;width:min(1320px,calc(100vw - 32px));height:calc(100vh - 32px);max-height:1080px;opacity:1;transform:none;animation:none}
+    .root.is-web .panel > .top,.root.is-web .panel > .panel-body{opacity:1;transform:none;transition:none}
+    .root.is-web .chat-stack{position:fixed;top:16px;right:20px;bottom:auto;z-index:80}
+    .root.is-web .launcher{display:none!important}
+    .web-lock-btn{height:30px;padding:0 12px;font-size:12px;border-radius:9999px;display:inline-flex;align-items:center;gap:5px}
+    .web-auth-screen{position:fixed;inset:0;z-index:120;display:flex;align-items:center;justify-content:center;padding:20px;background:var(--bg,#eef2f7)}
+    :host([data-theme="dark"]) .web-auth-screen{background:#0d1117}
+    .web-auth-card{width:min(420px,100%);padding:26px 24px 22px;border-radius:22px;background:var(--menu-bg);border:1px solid var(--panel-border);box-shadow:var(--panel-shadow);display:flex;flex-direction:column;gap:14px}
+    .web-auth-head{display:flex;flex-direction:column;gap:4px;text-align:center}
+    .web-auth-head strong{font-size:18px;color:var(--fg-strong)}
+    .web-auth-head span{font-size:12.5px;line-height:1.5;color:var(--fg-muted)}
+    .web-auth-err{margin:0;padding:7px 11px;border-radius:10px;background:var(--accent-red-bg);border:1px solid var(--accent-red-border);color:var(--accent-red);font-size:12px}
+    .web-auth-form{display:flex;flex-direction:column;gap:10px}
+    .web-auth-form label{display:flex;flex-direction:column;gap:5px;font-size:12px;color:var(--fg-muted)}
+    .web-auth-form input{height:38px;padding:0 12px;border-radius:10px;border:1px solid var(--input-border);background:var(--input-bg);color:var(--fg-strong);font-size:13px;box-sizing:border-box}
+    .web-auth-form button{height:38px;margin-top:4px;font-size:13.5px}
+    @media(max-width:760px){.mcp-web-grid{grid-template-columns:1fr}.root.is-web{padding:0}.root.is-web .panel{width:100vw;height:100vh;max-height:none;border-radius:0;border:none}.root.is-web .top-edge{border-radius:0}}
 
     /* GPU 性能排行与实时库存 */
     .rank-shell{display:flex;flex-direction:column;gap:8px}

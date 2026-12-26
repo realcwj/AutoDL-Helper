@@ -1,3 +1,6 @@
+  const TARGET = '__TARGET__';
+  const IS_WEB = TARGET === 'web';
+  const IS_USERSCRIPT = TARGET === 'userscript';
   const VERSION = '__APP_VERSION__';
   const SCRIPT_VERSION = '__SCRIPT_VERSION__';
   const CHANNEL = '__CHANNEL__';

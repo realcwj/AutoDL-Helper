@@ -16,7 +16,7 @@
     if (next !== currentLang) applyLanguage();
     else renderTasks();
   };
-  GM_addValueChangeListener(KEY, () => onState());
+  subscribeState(() => onState());
 
   applyTheme(read().settings?.theme);
   applyLanguage();
@@ -24,8 +24,14 @@
     kind: 'neutral',
     scope: 'sys',
     text: tr('logBoot', { version: SCRIPT_VERSION, lang: currentLang, debug: tr(read().settings?.debugMode ? 'logOn' : 'logOff') }),
-    meta: { version: SCRIPT_VERSION, channel: CHANNEL, buildSha: BUILD_SHA, lang: currentLang, theme: normalizeSettings(read().settings).theme, browserLang: navigator.language, urlPath: location.pathname, viewport: `${window.innerWidth}x${window.innerHeight}`, debugMode: Boolean(read().settings?.debugMode), debugMockStock: Boolean(read().settings?.debugMockStock), debugMockInstances: Boolean(read().settings?.debugMockInstances), loggedIn: !!session().token, taskCount: (read().tasks || []).length, jsHeap: readMemoryInfo() }
+    meta: { version: SCRIPT_VERSION, target: TARGET, channel: CHANNEL, buildSha: BUILD_SHA, lang: currentLang, theme: normalizeSettings(read().settings).theme, browserLang: navigator.language, ...runtimeClientMeta(), debugMode: Boolean(read().settings?.debugMode), debugMockStock: Boolean(read().settings?.debugMockStock), debugMockInstances: Boolean(read().settings?.debugMockInstances), loggedIn: !!session().token, taskCount: (read().tasks || []).length, jsHeap: readMemoryInfo() }
   });
-  show('profile'); loop();
-  if (session().token) autoLoad('regions', loadRegions, 0);
-  setTimeout(() => { void runUpdateCheck({ silent: true }); }, 1800);
+  if (IS_WEB) {
+    void initWebAuth();
+  } else {
+    show('profile');
+    if (AUTO_OPEN_PANEL) setPanelOpen(true);
+    if (typeof loop === 'function') loop();
+    if (session().token) autoLoad('regions', loadRegions, 0);
+    setTimeout(() => { void runUpdateCheck({ silent: true }); }, 1800);
+  }

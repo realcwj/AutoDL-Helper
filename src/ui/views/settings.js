@@ -109,7 +109,7 @@
   setPendingTheme(pendingTheme);
   const testNotifyBtn = iconButton('btnTestAlert', 'bell', safeAction(async () => {
     if (sound.checked) await beep();
-    if (desktop.checked) GM_notification({ title: tr('appName'), text: tr('notifyTestBody'), timeout: 8000 });
+    if (desktop.checked) notifyDesktop({ title: tr('appName'), text: tr('notifyTestBody'), timeout: 8000 });
     notice(tr('noticeTestSent'), 'ok');
   }), '', true, 13);
   const importInput = input('file', '', { accept: '.json,application/json', hidden: true });
@@ -140,7 +140,13 @@
   const resetBtn = iconButton('btnResetConfig', 'reset', safeAction(async () => {
     const pending = read().tasks.filter(t => t && t.intent).length;
     const msg = pending ? tr('confirmResetConfigKept', { count: pending }) : tr('confirmResetConfig');
-    if (!window.confirm(msg)) return;
+    const ok = await openConfirmDialog({
+      title: tr('confirmResetConfigTitle'),
+      desc: msg,
+      confirmText: tr('btnResetConfig'),
+      danger: true
+    });
+    if (!ok) return;
     const result = await update(s => resetConfigState(s));
     syncSettingsControls();
     applyLanguage();
@@ -169,10 +175,10 @@
   const checkUpdateBtnLabel = el('span');
   const checkUpdateBtn = el('button', { type: 'button', class: 'btn-with-icon', onclick: () => void runUpdateCheck() },
     biIcon('repeat', 12), checkUpdateBtnLabel);
-  const openUpdateLinkLabel = el('span'); bindText(openUpdateLinkLabel, 'btnOpenUpdate');
+  const openUpdateLinkLabel = el('span'); bindText(openUpdateLinkLabel, IS_WEB ? 'btnOpenDockerUpdate' : 'btnOpenUpdate');
   const openUpdateLink = el('a', {
     class: 'version-link-btn primary',
-    href: isAlphaChannel ? ALPHA_DOWNLOAD_URL : STABLE_DOWNLOAD_URL,
+    href: IS_WEB ? `${REPO_URL}/pkgs/container/autodl-helper` : (isAlphaChannel ? ALPHA_DOWNLOAD_URL : STABLE_DOWNLOAD_URL),
     target: '_blank',
     rel: 'noopener noreferrer',
     hidden: true,
@@ -188,7 +194,7 @@
   const switchChannelLabel = el('span'); bindText(switchChannelLabel, isAlphaChannel ? 'btnSwitchToStable' : 'btnSwitchToAlpha');
   const switchChannelLink = el('a', {
     class: 'version-top-link',
-    href: isAlphaChannel ? STABLE_DOWNLOAD_URL : ALPHA_DOWNLOAD_URL,
+    href: IS_WEB ? `${REPO_URL}/pkgs/container/autodl-helper` : (isAlphaChannel ? STABLE_DOWNLOAD_URL : ALPHA_DOWNLOAD_URL),
     target: '_blank',
     rel: 'noopener noreferrer',
     onclick: () => openUpdateModal({
@@ -216,10 +222,10 @@
     closeUpdateModal();
     location.reload();
   }, 'primary update-modal-confirm', true, 13);
-  const umRetryLabel = el('span'); bindText(umRetryLabel, 'updateModalRetry');
+  const umRetryLabel = el('span'); bindText(umRetryLabel, IS_WEB ? 'btnOpenDockerUpdate' : 'updateModalRetry');
   const umRetryLink = el('a', {
     class: 'version-link-btn',
-    href: isAlphaChannel ? ALPHA_DOWNLOAD_URL : STABLE_DOWNLOAD_URL,
+    href: IS_WEB ? `${REPO_URL}/pkgs/container/autodl-helper` : (isAlphaChannel ? ALPHA_DOWNLOAD_URL : STABLE_DOWNLOAD_URL),
     target: '_blank',
     rel: 'noopener noreferrer',
     onclick: () => {
@@ -254,7 +260,7 @@
         ? 'updateModalSwitchStableTitle'
         : 'updateModalTitle';
     umTitleEl.textContent = tr(titleKey);
-    umDescEl.textContent = tr('updateModalDesc');
+    umDescEl.textContent = tr(IS_WEB ? 'updateModalDockerDesc' : 'updateModalDesc');
     umCurrentLbl.textContent = tr('updateModalCurrent');
     umTargetLbl.textContent = tr('updateModalTarget');
     umTargetBadge.textContent = updateModalState.targetLabel;
@@ -345,7 +351,7 @@
       versionStatus.classList.add('tone-blue');
       const nextVer = isAlphaChannel ? lastUpdateCheck.remoteVersion : `v${lastUpdateCheck.remoteVersion}`;
       versionStatus.textContent = tr('updateStatusAvailable', { version: nextVer });
-      openUpdateLink.href = lastUpdateCheck.url;
+      openUpdateLink.href = IS_WEB ? `${REPO_URL}/pkgs/container/autodl-helper` : lastUpdateCheck.url;
       openUpdateLink.hidden = false;
       renderChangelogEntries();
       return;

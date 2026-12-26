@@ -74,6 +74,33 @@
     if (traceBuffer.length > 80) traceBuffer.splice(0, traceBuffer.length - 80);
     if (!traceTimer) traceTimer = setTimeout(() => { void flushTraces(); }, 180);
   }
+  const CAN_SYNC_CONSOLE_PAGE = true;
+  const AUTO_OPEN_PANEL = false;
+  function saveRuntimeSession({ token, user } = {}) {
+    if (token) localStorage.setItem('token', token);
+    if (user && typeof user === 'object') {
+      localStorage.setItem('user', JSON.stringify(formatStoredUser(user)));
+    }
+  }
+  function clearRuntimeSession() {
+    localStorage.removeItem('token');
+    localStorage.removeItem('user');
+  }
+  function getSessionUid() {
+    try { return JSON.parse(localStorage.getItem('user') || '{}').id || 0; } catch { return 0; }
+  }
+  function notifyDesktop({ title, text, timeout = 8000 } = {}) {
+    GM_notification({ title, text, timeout });
+  }
+  function resolveWxQrImageUrl(qrcodeUrl) {
+    return String(qrcodeUrl || '');
+  }
+  function subscribeState(cb) {
+    GM_addValueChangeListener(KEY, () => cb());
+  }
+  function runtimeClientMeta() {
+    return { urlPath: location.pathname, viewport: `${window.innerWidth}x${window.innerHeight}` };
+  }
   const api = new Api(session, undefined, queueTrace), engine = new Engine({ api, read, update });
   let audio;
   async function enableSound() {

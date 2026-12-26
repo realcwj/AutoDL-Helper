@@ -1,4 +1,4 @@
-  const uiRoot = el('div', { class: 'root' });
+  const uiRoot = el('div', { class: IS_WEB ? 'root is-web open' : 'root' });
   const chatStack = el('div', { class: 'chat-stack' });
   const noticeLayer = el('div', { class: 'notice-layer' });
   const panel = el('section', { class: 'panel', role: 'dialog', hidden: true });
@@ -223,6 +223,11 @@
       stopWxLoginPolling();
       stopInstancesPolling();
       renderLogs();
+    } else if (name === 'mcp') {
+      stopRankingPolling();
+      stopWxLoginPolling();
+      stopInstancesPolling();
+      onMcpTabEnter();
     } else {
       stopRankingPolling();
       stopWxLoginPolling();
@@ -245,7 +250,7 @@
   const isEditingTask = () => Boolean(getEditingTaskKind());
   let focusVersionSection = () => {};
   let runUpdateCheck = () => Promise.resolve();
-  let onRankingTabEnter = () => {}, stopRankingPolling = () => {}, syncRankingPolling = () => {}, syncRankingPriceDefault = () => {}, syncCreateSpecOptions = () => {}, renderRanking = () => {};
+  let onRankingTabEnter = () => {}, stopRankingPolling = () => {}, syncRankingPolling = () => {}, syncRankingPriceDefault = () => {}, syncCreateSpecOptions = () => {}, renderRanking = () => {}, onMcpTabEnter = () => {};
   let isUpdateModalOpen = () => false, closeUpdateModal = () => {};
   let confirmResolver = null, confirmTrigger = null;
   const cmTitleEl = el('h3', { class: 'update-modal-title', id: 'adlh-confirm-modal-title' });
@@ -327,8 +332,11 @@
   const githubHeaderLink = el('a', { class: 'repo-pill', href: REPO_URL, target: '_blank', rel: 'noopener noreferrer' },
     biIcon('github', 14), el('span', {}, 'realcwj/AutoDL-Helper'));
   bindLang(() => { const t = tr('repoLabel'); githubHeaderLink.title = t; githubHeaderLink.setAttribute('aria-label', `${t}: realcwj/AutoDL-Helper`); });
-  const closeBtn = el('button', { type: 'button', class: 'close-btn', onclick: () => setPanelOpen(false) }, svgNode(ICON_CLOSE_SM));
+  const closeBtn = el('button', { type: 'button', class: 'close-btn', hidden: IS_WEB, onclick: () => setPanelOpen(false) }, svgNode(ICON_CLOSE_SM));
   bindLang(() => { const t = tr('close'); closeBtn.title = t; closeBtn.setAttribute('aria-label', t); });
+  const webLockBtn = IS_WEB ? iconButton('webAuthLogoutBtn', 'boxArrowInRight', () => {
+    if (typeof lockWebAdmin === 'function') void lockWebAdmin();
+  }, 'web-lock-btn', true, 12) : null;
   panelBody.append(views.profile, views.tasks, views.create, views.instances, views.ranking, views.mcp, views.settings, views.logs);
   const topEdge = el('div', { class: 'top-edge', 'aria-hidden': 'true' },
     el('div', { class: 'top-edge-layer top-edge-b1' }),
@@ -339,7 +347,7 @@
     topEdge,
     el('header', { class: 'head' },
       el('div', { class: 'title-group' }, headTitle, statusPill, debugPill),
-      el('div', { class: 'head-actions' }, githubHeaderLink, closeBtn)),
+      el('div', { class: 'head-actions' }, githubHeaderLink, ...(webLockBtn ? [webLockBtn] : []), closeBtn)),
     el('div', { class: 'header-meta' }, subCaption, statusLine),
     tabs);
   panel.append(panelBody, topBar, confirmModal);
@@ -351,6 +359,7 @@
     }
   };
   if (typeof ResizeObserver === 'function') new ResizeObserver(syncTopPadding).observe(topBar);
+  if (IS_WEB) launcher.hidden = true;
   uiRoot.append(chatStack, noticeLayer, panel, launcher);
   root.append(style, uiRoot);
 
