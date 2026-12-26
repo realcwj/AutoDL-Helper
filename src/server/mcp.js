@@ -525,7 +525,7 @@ export function createMcpServer({ core, storage, auth, engineHost }) {
         const curSess = engineHost.sessionMgr.getSession();
         const cfg = storage.loadMcpConfig();
         if (curSess.token && curSess.account && !cfg.allowMutations) {
-          throw new Error('Already logged in to AutoDL. Enable "Allow mutations & destructive ops" in the Web UI MCP tab before switching accounts.');
+          throw new Error('Already logged in to AutoDL. Enable "Allow write & sensitive ops" in the Web UI MCP tab before switching accounts.');
         }
         pruneMap(wxUsersByUuid, WX_TTL_MS, 64);
         if (args.uuid) {
@@ -2513,7 +2513,7 @@ export function createMcpServer({ core, storage, auth, engineHost }) {
       }
       if (writeTool && !cfg.allowMutations) {
         await engineHost.logEvent(`MCP blocked mutation tool: ${name}`, 'warn', 'mcp', { tool: name, reason: 'allowMutations=false' });
-        return { response: { jsonrpc: '2.0', id, result: errResult(`Mutation tool "${name}" is disabled. Enable "Allow mutations & destructive ops" in the Web UI MCP tab.`) } };
+        return { response: { jsonrpc: '2.0', id, result: errResult(`Mutation tool "${name}" is disabled. Enable "Allow write & sensitive ops" in the Web UI MCP tab.`) } };
       }
       const tool = readTool || writeTool;
       const t0 = Date.now();

@@ -25,7 +25,6 @@
     tabExisting: { zh: '已有实例开机', en: 'Start existing' },
     tabNew: { zh: '创建新实例', en: 'New instance' },
     tabSettings: { zh: '参数配置', en: 'Settings' },
-    mcpPending: { zh: '待开发', en: 'Coming soon' },
     tabLogs: { zh: '运行日志', en: 'Logs' },
     profileRefresh: { zh: '刷新', en: 'Refresh' },
     profileLoading: { zh: '正在读取账号信息…', en: 'Loading account info…' },

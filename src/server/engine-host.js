@@ -178,7 +178,7 @@ export function createEngineHost({ storage, core, repoRoot }) {
   }
 
   function replaceState(incoming) {
-    // 兼容旧式全量提交：保留服务端已有 task.intent，防止并发覆盖丢失核对意图。
+    // 全量替换状态时保留服务端已有 task.intent，防止并发覆盖丢失核对意图。
     return update(draft => {
       const clean = normalizeIncomingState(incoming);
       const curById = new Map(draft.tasks.map(t => [t.id, t]));
