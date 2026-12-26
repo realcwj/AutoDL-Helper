@@ -10,7 +10,8 @@
       language,
       theme,
       debugMode: Boolean(raw?.debugMode),
-      debugMockStock: Boolean(raw?.debugMockStock)
+      debugMockStock: Boolean(raw?.debugMockStock),
+      debugMockInstances: Boolean(raw?.debugMockInstances)
     };
   }
   function buildExportData(state, nowIso = new Date().toISOString()) {

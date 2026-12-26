@@ -18,6 +18,7 @@ const MODULE_ORDER = [
   'src/core/settings.js',
   'src/core/ranking.js',
   'src/core/profile.js',
+  'src/core/instances.js',
   'src/core/exports.js',
   'src/runtime/browser.js',
   'src/ui/icons.js',
@@ -31,6 +32,7 @@ const MODULE_ORDER = [
   'src/ui/views/tasks.js',
   'src/ui/views/logs.js',
   'src/ui/views/create.js',
+  'src/ui/views/instances.js',
   'src/ui/views/settings.js',
   'src/ui/boot.js'
 ];

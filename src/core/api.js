@@ -12,12 +12,12 @@
       if (!this.onTrace) return;
       try { this.onTrace(entry); } catch { /* 诊断回调异常不影响主请求流程 */ }
     }
-    async call(path, body, account) {
+    async call(path, body, account, methodOverride = null) {
       const session = this.session();
       if (!session.token || !session.account) throw new ApiError(tr('errNeedLogin'), 'AuthorizeFailed');
       if (account && account !== session.account) throw new ApiError(tr('errAccountChanged'), 'AccountChanged');
       if (session.subUser) path = path.replace('/api/v1/', '/api/v1/sub_user/');
-      const method = body === undefined ? 'GET' : 'POST';
+      const method = methodOverride || (body === undefined ? 'GET' : 'POST');
       const safePath = summarizeApiPath(path);
       const t0 = Date.now();
       const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 15_000);
@@ -130,4 +130,58 @@
     wallet(account) { return this.call('/api/v1/wallet', undefined, account); }
     retryClone(uuid, account) { return this.call('/api/v1/instance/clone/retry', { instance_uuid: uuid }, account); }
     init(uuid, account) { return this.call('/api/v1/instance/init', { instance_uuid: uuid }, account); }
+    instanceMonitor(uuid, account) { return this.call(`/api/v1/instance/monitor?instance_uuid=${encodeURIComponent(uuid)}`, undefined, account); }
+    renameInstance(uuid, instanceName, account) { return this.call('/api/v1/instance/name', { instance_uuid: uuid, instance_name: String(instanceName ?? '') }, account, 'PUT'); }
+    setInstanceSshPwd(uuid, newPwd, account) { return this.call('/api/v1/instance/ssh_pwd', { instance_uuid: uuid, new_pwd: String(newPwd ?? '') }, account, 'PUT'); }
+    setTimedShutdown(uuid, shutdownAt, account) { return this.call('/api/v1/instance/timed/shutdown', { instance_uuid: uuid, shutdown_at: String(shutdownAt ?? '') }, account, 'POST'); }
+    releaseInstance(uuid, account) { return this.call('/api/v1/instance/release', { instance_uuid: uuid }, account, 'POST'); }
+    async callPublic(path, body) {
+      const session = this.session();
+      const method = body === undefined ? 'GET' : 'POST';
+      const safePath = summarizeApiPath(path);
+      const t0 = Date.now();
+      const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 15_000);
+      try {
+        const headers = { 'Content-Type': 'application/json' };
+        if (session?.appVersion) headers.AppVersion = session.appVersion;
+        const res = await this.fetcher(path, {
+          method, credentials: 'include', headers,
+          ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+          signal: controller.signal
+        });
+        const ms = Date.now() - t0;
+        if (!res.ok) {
+          const err = new ApiError(tr('errHttp', { status: res.status }), `HTTP${res.status}`, ![401, 403].includes(res.status));
+          this.emitTrace({ kind: 'error', scope: 'api', text: `${method} ${safePath} · HTTP ${res.status} (${ms}ms)`, meta: { method, path: safePath, status: res.status, ms, code: err.code } });
+          throw err;
+        }
+        const json = await res.json();
+        if (json.code !== 'Success') {
+          const err = new ApiError(String(json.msg || json.code || tr('errInvalidResponse')).slice(0, 240), json.code || 'InvalidResponse', false);
+          this.emitTrace({ kind: 'warn', scope: 'api', text: `${method} ${safePath} · ${err.code} (${ms}ms)`, meta: { method, path: safePath, status: res.status, ms, code: err.code } });
+          throw err;
+        }
+        this.emitTrace({ kind: 'neutral', scope: 'api', text: `${method} ${safePath} · OK (${ms}ms)`, meta: { method, path: safePath, status: res.status, ms } });
+        return json.data;
+      } catch (error) {
+        if (error instanceof ApiError) throw error;
+        const ms = Date.now() - t0;
+        this.emitTrace({ kind: 'error', scope: 'api', text: `${method} ${safePath} · NetworkError (${ms}ms)`, meta: { method, path: safePath, ms } });
+        throw new ApiError(tr('errNetwork'), 'NetworkError', true);
+      } finally { clearTimeout(timer); }
+    }
+    async wxLoginStart() {
+      const data = await this.callPublic('/api/v1/wx/login');
+      return normalizeWxLoginData(data);
+    }
+    async wxLoginPoll(uuid, deviceFingerprint = '') {
+      const data = await this.callPublic('/api/v1/wx/polling/query', { uuid, device_fingerprint: String(deviceFingerprint || '') });
+      return data && typeof data === 'object' ? data : null;
+    }
+    async wxPassport(ticket, device = {}) {
+      const data = await this.callPublic('/api/v1/passport', { ticket, device: device && typeof device === 'object' ? device : {} });
+      const token = typeof data?.token === 'string' ? data.token.trim() : '';
+      if (!token) throw new ApiError(tr('profileWxTokenErr'), 'InvalidToken', false);
+      return { token };
+    }
   }

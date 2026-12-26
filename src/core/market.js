@@ -83,9 +83,35 @@
     return [...new Set(rows.map(r => String(r.driver_version || '').trim()).filter(v => compareVersion(v, '0') !== null))]
       .sort((a, b) => compareVersion(b, a));
   }
+  const INSTANCE_STATUS_KEYS = {
+    running: 'instStatusRunning',
+    shutdown: 'instStatusShutdown',
+    shutting_down: 'instStatusShuttingDown',
+    starting: 'instStatusStarting',
+    creating: 'instStatusCreating',
+    re_init: 'instStatusReInit',
+    re_initing: 'instStatusReInit',
+    create_failed: 'instStatusCreateFailed',
+    re_init_failed: 'instStatusReInitFailed',
+    shutdown_by_starting_error: 'instStatusShutdownStartErr',
+    shutdown_by_running_error: 'instStatusShutdownRunErr',
+    releasing: 'instStatusReleasing',
+    released: 'instStatusReleased',
+    pulling_image: 'instStatusPullingImage',
+    cloning: 'instStatusCloning',
+    copying_data: 'instStatusCopyingData',
+    migrating: 'instStatusMigrating',
+    restart: 'instStatusRestarting',
+    restarting: 'instStatusRestarting'
+  };
+  function formatInstanceStatus(status) {
+    const raw = String(status || '').trim();
+    const key = INSTANCE_STATUS_KEYS[raw];
+    return key ? tr(key) : raw;
+  }
   function instanceDisplay(row) {
     return { gpu: row.snapshot_gpu_alias_name || row.gpu_name || tr('gpuUnknown'),
-      status: row.status, tone: row.status === 'running' ? 'running' : shutdownStates.has(row.status) ? 'shutdown' : 'pending',
+      status: formatInstanceStatus(row.status), tone: row.status === 'running' ? 'running' : shutdownStates.has(row.status) ? 'shutdown' : 'pending',
       mode: row.start_mode === 'non_gpu' ? tr('nonGpuMode') : '', count: row.req_gpu_amount || '?' };
   }
   function priceRange(c) {

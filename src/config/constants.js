@@ -16,4 +16,4 @@
   const GiB = 1024 ** 3;
   const MIN_INTERVAL_SECONDS = 5;
   const LOG_MAX_ENTRIES = 500;
-  const DEFAULT_SETTINGS = { intervalSeconds: 10, sound: false, desktop: true, language: 'auto', theme: 'auto', debugMode: false, debugMockStock: false };
+  const DEFAULT_SETTINGS = { intervalSeconds: 10, sound: false, desktop: true, language: 'auto', theme: 'auto', debugMode: false, debugMockStock: false, debugMockInstances: false };

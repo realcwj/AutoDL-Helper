@@ -38,12 +38,17 @@
         if (panelOpen && !panel.hidden && !uiRoot.classList.contains('closing')) updatePanelGlass();
       }, 480);
       renderTasks();
-      if (activeTab === 'profile' && session().account && (session().account !== profileState.account || (!profileState.fetchedAt && !profileState.loading))) {
-        void loadProfile(false);
+      if (activeTab === 'profile') {
+        if (session().account && (session().account !== profileState.account || (!profileState.fetchedAt && !profileState.loading))) {
+          void loadProfile(false);
+        }
+        onProfileTabVisible();
       }
       if (activeTab === 'ranking') onRankingTabEnter();
+      if (activeTab === 'instances') onInstancesTabEnter();
     } else {
       stopRankingPolling();
+      stopWxLoginPolling();
       if (panel.hidden) return;
       suspendPanelGlass();
       uiRoot.classList.remove('open');
@@ -160,48 +165,16 @@
   bindText(debugPillText, 'pillDebug');
   const debugPill = el('span', { class: 'status-pill warn', hidden: true }, el('span', { class: 'status-pill-dot' }), debugPillText);
   const statusLine = el('div', { class: 'status-line' });
-  const views = {}, tabNames = ['profile', 'tasks', 'create', 'ranking', 'mcp', 'settings', 'logs'];
+  const views = {}, tabNames = ['profile', 'tasks', 'create', 'instances', 'ranking', 'mcp', 'settings', 'logs'];
   const tabsThumb = el('span', { class: 'tabs-thumb', 'aria-hidden': 'true' });
   const tabs = el('nav', { class: 'tabs', role: 'tablist' }, tabsThumb);
-  let createMode = 'new';
-  const createSubViews = { new: el('div'), existing: el('div', { hidden: true }) };
-  const createThumb = el('span', { class: 'seg-thumb', 'aria-hidden': 'true' });
-  const createModeButtons = ['new', 'existing'].map(mode => {
-    const b = iconButton(mode === 'new' ? 'tabNew' : 'tabExisting', mode === 'new' ? 'cpu' : 'power', () => setCreateMode(mode), '', true, 13);
-    b.setAttribute('role', 'tab');
-    b.dataset.createMode = mode;
-    return [mode, b];
-  });
+  const createSubViews = { new: el('div') };
   const newLead = el('p', { class: 'muted new-lead' }); bindText(newLead, 'newLead');
-  const createSwitch = el('div', { class: 'seg-control seg-2', role: 'tablist' }, createThumb, ...createModeButtons.map(([, b]) => b));
-  bindLang(() => createSwitch.setAttribute('aria-label', tr('tabCreate')));
-  function setCreateMode(mode, shouldLoad = true) {
-    createMode = mode === 'existing' ? 'existing' : 'new';
-    createThumb.style.transform = `translateX(${createMode === 'existing' ? 100 : 0}%)`;
-    for (const [m, b] of createModeButtons) {
-      const selected = m === createMode;
-      b.classList.toggle('selected', selected);
-      b.setAttribute('aria-selected', String(selected));
-    }
-    if (isEditingTask()) return;
-    createBar.hidden = false;
-    editBannerHost.hidden = true;
-    editOtherView.hidden = true;
-    createSubViews.existing.hidden = createMode !== 'existing';
-    createSubViews.new.hidden = createMode !== 'new';
-    newLead.hidden = createMode !== 'new';
-    panelBody.scrollTop = 0;
-    syncScrollEdge();
-    if (shouldLoad) {
-      if (createMode === 'existing') autoLoad('instances', loadInstances, 0);
-      if (createMode === 'new' && !regionsLoaded) autoLoad('regions', loadRegions, 0);
-    }
-  }
   let activeTab = 'profile';
   function show(name) {
-    if (name === 'existing' || name === 'new') {
+    if (name === 'existing') name = 'instances';
+    else if (name === 'new') {
       if (isEditingTask()) cancelEditTask({ returnToTasks: false });
-      setCreateMode(name, false);
       name = 'create';
     }
     activeTab = name;
@@ -210,7 +183,6 @@
     if (editingKind) {
       createBar.hidden = true;
       editBannerHost.hidden = false;
-      createSubViews.existing.hidden = true;
       createSubViews.new.hidden = editingKind !== 'new';
       editOtherView.hidden = editingKind === 'new';
       newLead.hidden = true;
@@ -218,9 +190,8 @@
       createBar.hidden = false;
       editBannerHost.hidden = true;
       editOtherView.hidden = true;
-      createSubViews.existing.hidden = createMode !== 'existing';
-      createSubViews.new.hidden = createMode !== 'new';
-      newLead.hidden = createMode !== 'new';
+      createSubViews.new.hidden = false;
+      newLead.hidden = false;
     }
     const idx = tabNames.indexOf(name);
     if (idx >= 0) tabsThumb.style.transform = `translateX(${idx * 100}%)`;
@@ -235,34 +206,38 @@
       stopRankingPolling();
       renderProfile();
       const cur = session();
-      if (cur.account !== profileState.account || Date.now() - profileState.fetchedAt > 30_000) void loadProfile(false);
+      if (cur.account && (cur.account !== profileState.account || Date.now() - profileState.fetchedAt > 30_000)) void loadProfile(false);
+      onProfileTabVisible();
+    } else if (name === 'instances') {
+      stopWxLoginPolling();
+      stopRankingPolling();
+      onInstancesTabEnter();
     } else if (name === 'ranking') {
+      stopWxLoginPolling();
       onRankingTabEnter();
     } else if (name === 'logs') {
       stopRankingPolling();
+      stopWxLoginPolling();
       renderLogs();
     } else {
       stopRankingPolling();
+      stopWxLoginPolling();
       renderTasks();
     }
-    if (name === 'create' && !editingKind) {
-      if (createMode === 'existing') autoLoad('instances', loadInstances, 0);
-      if (createMode === 'new' && !regionsLoaded) autoLoad('regions', loadRegions, 0);
-    }
+    if (name === 'create' && !editingKind && !regionsLoaded) autoLoad('regions', loadRegions, 0);
   }
-  for (const [name, key, icon] of [['profile', 'tabProfile', 'personCircle'], ['tasks', 'tabTasks', 'listTask'], ['create', 'tabCreate', 'plusCircle'], ['ranking', 'tabRanking', 'barChartLine'], ['mcp', 'tabMcp', 'plug'], ['settings', 'tabSettings', 'gear'], ['logs', 'tabLogs', 'journalText']]) {
+  for (const [name, key, icon] of [['profile', 'tabProfile', 'personCircle'], ['tasks', 'tabTasks', 'listTask'], ['create', 'tabCreate', 'plusCircle'], ['instances', 'tabInstances', 'hdd'], ['ranking', 'tabRanking', 'barChartLine'], ['mcp', 'tabMcp', 'plug'], ['settings', 'tabSettings', 'gear'], ['logs', 'tabLogs', 'journalText']]) {
     const b = iconButton(key, icon, () => show(name), '', true, 14); b.dataset.name = name; b.setAttribute('role', 'tab'); tabs.append(b);
     views[name] = el('div', { hidden: name !== 'profile' });
   }
-  const createBar = el('div', { class: 'create-bar' }, createSwitch, newLead);
+  const createBar = el('div', { class: 'create-bar' }, newLead);
   const editBannerHost = el('div', { class: 'edit-task-banner', hidden: true });
   const editOtherView = el('div', { hidden: true });
-  views.create.append(createBar, editBannerHost, createSubViews.new, createSubViews.existing, editOtherView);
-  views.existing = createSubViews.existing;
+  views.create.append(createBar, editBannerHost, createSubViews.new, editOtherView);
   views.new = createSubViews.new;
   let startEditTask = () => {}, cancelEditTask = () => {}, syncEditTaskState = () => {}, getEditingTaskKind = () => '';
+  let onProfileTabVisible = () => {}, stopWxLoginPolling = () => {}, onInstancesTabEnter = () => {};
   const isEditingTask = () => Boolean(getEditingTaskKind());
-  setCreateMode('new', false);
   let focusVersionSection = () => {};
   let runUpdateCheck = () => Promise.resolve();
   let onRankingTabEnter = () => {}, stopRankingPolling = () => {}, syncRankingPolling = () => {}, syncRankingPriceDefault = () => {}, syncCreateSpecOptions = () => {}, renderRanking = () => {};
@@ -303,7 +278,7 @@
   bindLang(() => { const t = tr('repoLabel'); githubHeaderLink.title = t; githubHeaderLink.setAttribute('aria-label', `${t}: realcwj/AutoDL-Helper`); });
   const closeBtn = el('button', { type: 'button', class: 'close-btn', onclick: () => setPanelOpen(false) }, svgNode(ICON_CLOSE_SM));
   bindLang(() => { const t = tr('close'); closeBtn.title = t; closeBtn.setAttribute('aria-label', t); });
-  panelBody.append(views.profile, views.tasks, views.create, views.ranking, views.mcp, views.settings, views.logs);
+  panelBody.append(views.profile, views.tasks, views.create, views.instances, views.ranking, views.mcp, views.settings, views.logs);
   const topEdge = el('div', { class: 'top-edge', 'aria-hidden': 'true' },
     el('div', { class: 'top-edge-layer top-edge-b1' }),
     el('div', { class: 'top-edge-layer top-edge-b2' }),

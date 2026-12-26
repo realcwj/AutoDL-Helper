@@ -4,10 +4,14 @@
   const desktop = input('checkbox', '', { checked: settings.desktop });
   const debugMode = input('checkbox', '', { checked: settings.debugMode });
   const debugMockStock = input('checkbox', '', { checked: settings.debugMockStock });
+  const debugMockInstances = input('checkbox', '', { checked: settings.debugMockInstances });
   const debugMockStockRow = switchRow('lblDebugMockStock', debugMockStock);
+  const debugMockInstancesRow = switchRow('lblDebugMockInstances', debugMockInstances);
   function syncDebugMockUi() {
     debugMockStock.disabled = !debugMode.checked;
     debugMockStockRow.classList.toggle('is-disabled', !debugMode.checked);
+    debugMockInstances.disabled = !debugMode.checked;
+    debugMockInstancesRow.classList.toggle('is-disabled', !debugMode.checked);
   }
   syncDebugMockUi();
   const langValues = ['auto', 'zh', 'en'];
@@ -63,6 +67,7 @@
     desktop.checked = cur.desktop;
     debugMode.checked = cur.debugMode;
     debugMockStock.checked = cur.debugMockStock;
+    debugMockInstances.checked = cur.debugMockInstances;
     syncDebugMockUi();
     setPendingLang(cur.language);
     setPendingTheme(cur.theme);
@@ -77,9 +82,10 @@
     const nextTheme = themeValues.includes(pendingTheme) ? pendingTheme : 'auto';
     const nextDebug = debugMode.checked;
     const nextMockStock = debugMockStock.checked;
+    const nextMockInstances = debugMockInstances.checked;
     syncDebugMockUi();
     await update(s => {
-      s.settings = { intervalSeconds: n, sound: sound.checked, desktop: desktop.checked, language: nextLang, theme: nextTheme, debugMode: nextDebug, debugMockStock: nextMockStock };
+      s.settings = { intervalSeconds: n, sound: sound.checked, desktop: desktop.checked, language: nextLang, theme: nextTheme, debugMode: nextDebug, debugMockStock: nextMockStock, debugMockInstances: nextMockInstances };
       if (s.nextCycleAt) s.nextCycleAt = Math.min(s.nextCycleAt, Date.now() + n * 1000);
       appendLog(s, Date.now(), tr('logSettingsUpdated'), nextDebug ? 'warn' : 'neutral', 'sys', s.settings);
     });
@@ -92,6 +98,7 @@
   desktop.addEventListener('change', saveSettingsNow);
   debugMode.addEventListener('change', saveSettingsNow);
   debugMockStock.addEventListener('change', saveSettingsNow);
+  debugMockInstances.addEventListener('change', saveSettingsNow);
   const langGroup = el('div', { class: 'seg-control', role: 'radiogroup' }, langThumb, ...langButtons.map(([, , b]) => b));
   const langFieldLabel = el('span', { class: 'field-label' });
   bindLang(() => { const t = tr('lblLanguage'); langFieldLabel.textContent = t; langGroup.setAttribute('aria-label', t); });
@@ -423,7 +430,7 @@
   const debugDesc = el('p', { class: 'muted' }); bindText(debugDesc, 'descDebug');
   const debugCard = el('section', { class: 'section debug-card' },
     el('div', { class: 'debug-card-head' }, el('h3', { class: 'section-title' }, biIcon('bug', 14), debugTitle), debugDesc),
-    el('div', { class: 'debug-card-switches' }, switchRow('lblDebugMode', debugMode), debugMockStockRow));
+    el('div', { class: 'debug-card-switches' }, switchRow('lblDebugMode', debugMode), debugMockStockRow, debugMockInstancesRow));
   views.settings.append(
     el('div', { class: 'settings-grid' },
       iconSection('speedometer2', 'secFrequency', 'descFrequency', label('lblInterval', interval)),

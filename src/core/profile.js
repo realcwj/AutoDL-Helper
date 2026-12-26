@@ -71,3 +71,31 @@
       ]
     };
   }
+  function normalizeWxLoginData(data) {
+    const uuid = strOrEmpty(data?.uuid);
+    const qrcodeUrl = strOrEmpty(data?.qrcode_url);
+    const expireSeconds = Number(data?.expire_seconds);
+    if (!uuid || !qrcodeUrl) throw new Error(tr('profileWxInvalidQr'));
+    let parsed;
+    try { parsed = new URL(qrcodeUrl); } catch { throw new Error(tr('profileWxInvalidQr')); }
+    if (parsed.protocol !== 'https:' || parsed.hostname !== 'mp.weixin.qq.com') throw new Error(tr('profileWxInvalidQr'));
+    return {
+      uuid,
+      qrcodeUrl: parsed.href,
+      expireSeconds: Number.isFinite(expireSeconds) && expireSeconds > 0 ? Math.floor(expireSeconds) : 180
+    };
+  }
+  function formatStoredUser(user) {
+    const u = user && typeof user === 'object' ? user : {};
+    const out = {
+      username: strOrEmpty(u.username),
+      id: typeof u.id === 'number' && Number.isFinite(u.id) ? u.id : undefined,
+      instance_limit: typeof u.max_instance_num === 'number' ? u.max_instance_num : (typeof u.instance_limit === 'number' ? u.instance_limit : undefined),
+      max_file_transfer_per_day: typeof u.max_file_transfer_per_day === 'number' ? u.max_file_transfer_per_day : undefined,
+      uuid: strOrEmpty(u.uuid),
+      backstage_role: strOrEmpty(u.backstage_role),
+      limit_recharge: Boolean(u.limit_recharge),
+      permission_codes: Array.isArray(u.permission_codes) ? u.permission_codes : []
+    };
+    return Object.fromEntries(Object.entries(out).filter(([, v]) => v !== undefined));
+  }

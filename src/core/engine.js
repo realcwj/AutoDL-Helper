@@ -35,6 +35,9 @@
         t.runCount = (t.runCount || 1) + 1;
         t.nextAt = this.now() + Math.max(MIN_INTERVAL_SECONDS, Number(s.settings?.intervalSeconds) || DEFAULT_SETTINGS.intervalSeconds) * 1000;
         t.message = tr('msgNextRun', { done: doneRuns, total: targetRuns });
+      } else if (['existing', 'clone'].includes(t.kind)) {
+        // 开机与克隆并开机任务在确认完成后自动移出任务列表（保留已入队的通知事件与诊断日志）。
+        s.tasks = s.tasks.filter(x => x.id !== t.id);
       } else {
         t.status = 'success';
         t.instanceUuid = instanceUuid;
@@ -92,8 +95,15 @@
       if (!monitored(t) || (t.nextAt || 0) > this.now()) return;
       const debug = Boolean(this.read().settings?.debugMode);
       const mockStock = debug && Boolean(this.read().settings?.debugMockStock);
+      const mockInstances = debug && Boolean(this.read().settings?.debugMockInstances);
       try {
-        const rows = await this.api.instances(t.account);
+        const realRows = await this.api.instances(t.account);
+        const rows = [...(Array.isArray(realRows) ? realRows : [])];
+        if (mockInstances) {
+          for (const m of buildDebugMockInstances()) {
+            if (!rows.some(r => r.uuid === m.uuid)) rows.push(m);
+          }
+        }
         t = this.read().tasks.find(t => t.id === id);
         if (awaitingReconciliation(t)) { await this.reconcileCancelled(id, rows); return; }
         if (!t || !active(t)) return;
@@ -134,7 +144,13 @@
                 }
                 await this.message(id, tr('msgWaitSourceOff')); return;
               }
-              const config = applyCloneFilters(cloneSourceConfig(source, await this.api.snapshot(source.uuid, t.account), await this.api.regions(t.account)), t.targetFilters);
+              const isMockSrc = debug && mockInstances && String(source.uuid || '').startsWith('DEBUG-INST-');
+              const regions = await this.api.regions(t.account);
+              const snap = isMockSrc ? buildDebugMockSnapshot(source) : await this.api.snapshot(source.uuid, t.account);
+              const srcRow = isMockSrc && !regions.some(r => r.region_sign === source.region_sign) && regions[0]?.region_sign
+                ? { ...source, region_sign: regions[0].region_sign, region_name: regions[0].region_name }
+                : source;
+              const config = applyCloneFilters(cloneSourceConfig(srcRow, snap, regions), t.targetFilters);
               if (!await this.patch(id, task => { task.config = config; return true; })) return;
               t = this.read().tasks.find(t => t.id === id);
               if (!active(t)) return;
@@ -270,7 +286,7 @@
             throw error;
           }
           await this.message(id, tr('msgRetryInit'));
-        } else await this.message(id, tr('msgWaitStatusChange', { status: row.status, mode: row.start_mode || tr('modeUnknown') }));
+        } else await this.message(id, tr('msgWaitStatusChange', { status: formatInstanceStatus(row.status), mode: row.start_mode || tr('modeUnknown') }));
         await this.patch(id, t => { t.errors = 0; });
       } catch (error) {
         await this.handleError(id, error);

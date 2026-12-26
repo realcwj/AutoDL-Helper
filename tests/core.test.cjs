@@ -7,12 +7,13 @@ const distCode = fs.readFileSync(path.join(__dirname, '../dist/autodl-helper.use
 const distMod = { exports: {} };
 new Function('module', 'exports', distCode)(distMod, distMod.exports);
 const { Api, ApiError, Engine, fresh, compareVersion, sortMachines, createPayload, groupRegions,
-  flattenImages, regionalGpuOptions, availableDrivers, instanceDisplay, cloneSourceConfig, clonePayload, cloneDataReady, applyCloneFilters,
+  flattenImages, regionalGpuOptions, availableDrivers, formatInstanceStatus, instanceDisplay, cloneSourceConfig, clonePayload, cloneDataReady, applyCloneFilters,
   isGpuRunning, validateNew, canRemoveTask, canEditTask, removeTask, updateTask, priceRange, matchesPrice,
   I18N, DEFAULT_SETTINGS, detectBrowserLang, resolveLang, setLang, tr,
   autoTaskName, startTask, pauseTask,
   normalizeSettings, buildExportData, applyImportedConfig, resetConfigState,
-  LOG_MAX_ENTRIES, sanitizeLogMeta, maskAccount, appendLog, buildLogExportData, diagnoseMachines, formatProfileData, imageCascadeLevels,
+  LOG_MAX_ENTRIES, sanitizeLogMeta, maskAccount, appendLog, buildLogExportData, diagnoseMachines, formatProfileData, normalizeWxLoginData, formatStoredUser,
+  formatInstanceCardData, parseInstanceUsage, validateCustomSshPwd, formatTimedShutdownInput, summarizeInstancesKpi, filterManagedInstances, buildDebugMockInstances, buildDebugMockSnapshot, imageCascadeLevels,
   parseVersionManifest, CHANNEL, SCRIPT_VERSION,
   normalizeGpuLookupKey, defaultPriceModeFromProfile, normalizeRankingManifest, extractPaygPricing, bookableIdleCount, extractSpecOptions, aggregateMarketRanking, filterRankingEntries } = distMod.exports;
 const copy = x => JSON.parse(JSON.stringify(x));
@@ -91,8 +92,11 @@ test('克隆仅选择同型号同地区的其他主机，等待数据盘完成�
     additional_info: { copy_data_disk_after_clone_status: 'Running' } });
   await f.restart().tick(); assert.equal(f.read().tasks[0].status, 'active'); assert.equal(f.read().events.length, 0);
   rows[1].additional_info.copy_data_disk_after_clone_status = 'Succeed';
-  await f.engine.tick(); assert.equal(f.read().tasks[0].status, 'success'); assert.equal(f.read().events.length, 1);
-  assert.equal(f.read().tasks[0].sourceUuid, 'src'); assert.equal(f.calls.filter(c => c[0] === 'clone').length, 1);
+  await f.engine.tick();
+  assert.equal(f.read().tasks.length, 0);
+  assert.equal(f.read().events.length, 1);
+  assert.equal(f.read().events[0].instanceUuid, 'cloned');
+  assert.equal(f.calls.filter(c => c[0] === 'clone').length, 1);
 });
 test('克隆结果不确定时刷新不重复下单，通过名称认领原克隆实例', async () => {
   let rows = [sourceRow()];
@@ -103,7 +107,9 @@ test('克隆结果不确定时刷新不重复下单，通过名称认领原克�
   assert.equal(f.calls.filter(c => c[0] === 'clone').length, 1);
   rows.push({ uuid: 'recovered', name: 'ADLH-clone', status: 'running', start_mode: 'gpu',
     additional_info: { copy_data_disk_after_clone_status: 'Succeed' } });
-  await f.restart().tick(); assert.equal(f.read().tasks[0].instanceUuid, 'recovered');
+  await f.restart().tick();
+  assert.equal(f.read().tasks.length, 0);
+  assert.equal(f.read().events[0].instanceUuid, 'recovered');
 });
 test('缺少容量或复制完成状态时不冒报克隆完成；克隆失败重试原目标', async () => {
   assert.throws(() => cloneSourceConfig(sourceRow(), { image: {} }, []));
@@ -203,8 +209,8 @@ test('已选择多个实例全部完成，单个成功不终止其他任务', as
   const f = fixture([existing('a'), existing('b')], { instances: async () => [
     { uuid: 'a', status: 'running', start_mode: 'gpu' }, { uuid: 'b', status: 'shutdown', start_mode: 'gpu' }] });
   await f.engine.tick();
-  assert.equal(f.read().tasks[0].status, 'success');
-  assert.equal(f.read().tasks[1].status, 'active');
+  assert.deepEqual(f.read().tasks.map(t => t.id), ['b']);
+  assert.equal(f.read().tasks[0].status, 'active');
   assert.equal(f.read().events.length, 1);
   assert.equal(f.calls.filter(c => c[0] === 'powerOn').length, 1);
   await f.engine.tick(); assert.equal(f.read().events.length, 1);
@@ -220,7 +226,8 @@ test('无卡模式先关机，等待关机完成才 GPU 开机，最终才算成
   assert.equal(f.calls.filter(c => c[0] === 'powerOn').length, 1);
   assert.equal(f.read().tasks[0].status, 'active');
   row = { ...row, status: 'running', start_mode: 'gpu' }; await f.engine.tick();
-  assert.equal(f.read().tasks[0].status, 'success');
+  assert.equal(f.read().tasks.length, 0);
+  assert.equal(f.read().events[0].instanceUuid, 'a');
 });
 test('未知开机模式和 starting 状态都不能冒报成功', () => {
   assert.equal(isGpuRunning({ status: 'running' }), false);
@@ -231,7 +238,8 @@ test('两个新实例任务各创建一个，与已有实例任务独立', async
   const f = fixture([existing('a'), newTask('b'), newTask('c')], {
     instances: async () => [{ uuid: 'a', status: 'running', start_mode: 'gpu' }], create: async t => `result-${t.id}` });
   await f.engine.tick();
-  assert.equal(f.read().tasks[0].status, 'success');
+  assert.equal(f.read().tasks.some(t => t.id === 'a'), false);
+  assert.equal(f.read().events[0].instanceUuid, 'a');
   assert.equal(f.calls.filter(c => c[0] === 'create').length, 2);
   await f.engine.tick(); assert.equal(f.calls.filter(c => c[0] === 'create').length, 2);
 });
@@ -280,7 +288,8 @@ test('登录失效不终止任务，退避后自动恢复', async () => {
   } });
   await f.engine.tick(); assert.equal(f.read().tasks[0].status, 'active');
   loggedIn = true; f.advance(10000); await f.restart().tick();
-  assert.equal(f.read().tasks[0].status, 'success');
+  assert.equal(f.read().tasks.length, 0);
+  assert.equal(f.read().events[0].instanceUuid, 'a');
 });
 test('已创建但初始化失败，仅重试原实例，不再创建第二个', async () => {
   const t = newTask('b'); t.instanceUuid = 'created';
@@ -558,7 +567,8 @@ test('调试模式下克隆、开机、无卡转 GPU、重试均跳过变更请�
   assert.equal(fClone.calls.some(c => ['powerOff', 'clone'].includes(c[0])), false);
   assert.equal(fClone.calls.some(c => c[0] === 'snapshot'), true);
   assert.equal(fClone.calls.some(c => c[0] === 'quote'), true);
-  assert.equal(fClone.read().tasks[0].simulated, true);
+  assert.equal(fClone.read().tasks.length, 0);
+  assert.equal(fClone.read().events[0].simulated, true);
 
   for (const row of [
     { uuid: 'a', status: 'shutdown' },
@@ -568,8 +578,8 @@ test('调试模式下克隆、开机、无卡转 GPU、重试均跳过变更请�
     await f.update(s => { s.settings.debugMode = true; });
     await f.engine.tick();
     assert.equal(f.calls.some(c => ['powerOn', 'powerOff'].includes(c[0])), false);
-    assert.equal(f.read().tasks[0].status, 'success');
-    assert.equal(f.read().tasks[0].simulated, true);
+    assert.equal(f.read().tasks.length, 0);
+    assert.equal(f.read().events[0].simulated, true);
   }
 
   const tc = cloneTask(); tc.instanceUuid = 'c1';
@@ -577,7 +587,8 @@ test('调试模式下克隆、开机、无卡转 GPU、重试均跳过变更请�
   await fRetry.update(s => { s.settings.debugMode = true; });
   await fRetry.engine.tick();
   assert.equal(fRetry.calls.some(c => c[0] === 'retryClone'), false);
-  assert.equal(fRetry.read().tasks[0].simulated, true);
+  assert.equal(fRetry.read().tasks.length, 0);
+  assert.equal(fRetry.read().events[0].simulated, true);
 
   const ti = newTask('n1'); ti.instanceUuid = 'n1';
   const fInit = fixture([ti], { instances: async () => [{ uuid: 'n1', status: 'create_failed' }] });
@@ -601,8 +612,8 @@ test('调试模式下开启模拟库存可跳过无货与报价等待直接模�
   await fClone.update(s => { s.settings.debugMode = true; s.settings.debugMockStock = true; });
   await fClone.engine.tick();
   assert.equal(fClone.calls.some(c => ['powerOff', 'machines', 'quote', 'clone'].includes(c[0])), false);
-  assert.equal(fClone.read().tasks[0].status, 'success');
-  assert.equal(fClone.read().tasks[0].simulated, true);
+  assert.equal(fClone.read().tasks.length, 0);
+  assert.equal(fClone.read().events[0].simulated, true);
 
   const fSafe = fixture([newTask('no-bypass')], { machines: async () => [] });
   await fSafe.update(s => { s.settings.debugMode = false; s.settings.debugMockStock = true; });
@@ -1330,4 +1341,161 @@ test('canEditTask and updateTask protect invariants and update new, clone, and e
   const rEx = updateTask(s, 'ex1', { name: 'ex-renamed' }, 700);
   assert.deepEqual(rEx, { id: 'ex1', name: 'ex-renamed', kind: 'existing', specChanged: false, nameChanged: true });
   assert.equal(exTask.instanceUuid, 'uuid-ex');
+});
+
+test('WeChat QR login helpers validate QR URL, strip sensitive user fields, and call public auth endpoints without Authorization', async () => {
+  setLang('zh');
+  const qr = normalizeWxLoginData({
+    uuid: 'wx-uuid-1',
+    qrcode_url: 'https://mp.weixin.qq.com/cgi-bin/showqrcode?ticket=abc123',
+    expire_seconds: 180
+  });
+  assert.deepEqual(qr, { uuid: 'wx-uuid-1', qrcodeUrl: 'https://mp.weixin.qq.com/cgi-bin/showqrcode?ticket=abc123', expireSeconds: 180 });
+  assert.throws(() => normalizeWxLoginData({ uuid: 'x', qrcode_url: 'http://mp.weixin.qq.com/q' }));
+  assert.throws(() => normalizeWxLoginData({ uuid: 'x', qrcode_url: 'https://evil.example/q' }));
+  assert.throws(() => normalizeWxLoginData({ uuid: '', qrcode_url: 'https://mp.weixin.qq.com/q' }));
+  assert.throws(() => normalizeWxLoginData({ uuid: 'x', qrcode_url: 'javascript:alert(1)' }));
+
+  const stored = formatStoredUser({
+    username: 'demo', id: 42, max_instance_num: 10, max_file_transfer_per_day: 20,
+    uuid: 'u-uuid', backstage_role: '', limit_recharge: false,
+    phone: '13800138000', email: 'a@b.com', open_id: 'secret-openid'
+  });
+  assert.deepEqual(stored, {
+    username: 'demo', id: 42, instance_limit: 10, max_file_transfer_per_day: 20,
+    uuid: 'u-uuid', backstage_role: '', limit_recharge: false, permission_codes: []
+  });
+  assert.equal('phone' in stored, false);
+  assert.equal('open_id' in stored, false);
+
+  const seen = [];
+  const pubApi = new Api(() => ({ token: '', account: '', appVersion: '6.62.0' }), async (url, init) => {
+    seen.push({ url, method: init.method, headers: init.headers, body: init.body ? JSON.parse(init.body) : undefined });
+    if (url === '/api/v1/wx/login') {
+      return { ok: true, status: 200, json: async () => ({ code: 'Success', data: { uuid: 'u1', qrcode_url: 'https://mp.weixin.qq.com/cgi-bin/showqrcode?ticket=t1', expire_seconds: 2592000 } }) };
+    }
+    if (url === '/api/v1/wx/polling/query') {
+      return { ok: true, status: 200, json: async () => ({ code: 'Success', data: seen.length === 2 ? null : { openId: 'o1', ticket: 'tk1', user: { username: 'demo', id: 1, uuid: 'uu' } } }) };
+    }
+    if (url === '/api/v1/passport') {
+      return { ok: true, status: 200, json: async () => ({ code: 'Success', data: { token: 'tok-xyz' } }) };
+    }
+    throw new Error(`unexpected url ${url}`);
+  });
+  const start = await pubApi.wxLoginStart();
+  assert.equal(start.uuid, 'u1');
+  assert.equal(await pubApi.wxLoginPoll('u1', ''), null);
+  const scanned = await pubApi.wxLoginPoll('u1', '');
+  assert.equal(scanned.ticket, 'tk1');
+  const auth = await pubApi.wxPassport(scanned.ticket, {});
+  assert.equal(auth.token, 'tok-xyz');
+  assert.equal(seen.every(r => !('Authorization' in r.headers)), true);
+  assert.deepEqual(seen[3].body, { ticket: 'tk1', device: {} });
+});
+
+test('Instance management helpers and APIs format usage, validate passwords/times, and send exact HTTP methods', async () => {
+  setLang('zh');
+  const card = formatInstanceCardData({
+    uuid: 'inst-123', name: 'train-a', region_name: '西北B区', machine_alias: '734机',
+    status: 'running', start_mode: 'gpu', charge_type: 'payg', payg_price: 880,
+    snapshot_gpu_alias_name: 'RTX 4090', req_gpu_amount: 1, cpu_limit: 16, mem_limit_in_byte: 64 * GB,
+    expand_data_disk_size: 50 * GB, disk_health_status: 'normal', oom_killed: true,
+    timed_shutdown_at: { Valid: true, Time: '2026-12-27 00:00:00' },
+    ssh_command: 'ssh -p 12345 root@example.autodl.com', proxy_host: 'example.autodl.com', ssh_port: 12345, root_password: 'secret-value',
+    jupyter_domain: 'jup.example.com', jupyter_token: 'jt', service_6006_domain: 'javascript:alert(1)', service_6008_domain: 'https://s6008.example.com',
+    usage_info: { cpu_usage_percent: 35.6, mem_usage_percent: 62.2, root_fs_used_size: 5 * GB, root_fs_total_size: 20 * GB, data_disk_used_size: 10 * GB, data_disk_total_size: 50 * GB }
+  });
+  assert.equal(card.isRunning, true);
+  assert.equal(card.hourlyMilli, 880);
+  assert.equal(card.memLimitGb, 64);
+  assert.equal(card.dataExpandGb, 50);
+  assert.equal(card.usage.cpuPct, 35.6);
+  assert.equal(card.usage.sysDiskPct, 25);
+  assert.equal(card.usage.dataDiskPct, 20);
+  assert.equal(card.services.jupyterUrl, 'https://jup.example.com/lab?token=jt');
+  assert.equal(card.services.service6006Url, '');
+  assert.equal(card.services.service6008Url, 'https://s6008.example.com/');
+
+  assert.equal(validateCustomSshPwd(''), true);
+  assert.equal(validateCustomSshPwd('weakpass123'), false);
+  assert.equal(validateCustomSshPwd('StrongPass1!'), true);
+  assert.equal(formatTimedShutdownInput(''), '');
+  assert.equal(formatTimedShutdownInput('2026-12-27T08:30'), '2026-12-27 08:30');
+  assert.equal(formatTimedShutdownInput('bad-time'), null);
+  assert.equal(formatInstanceStatus('shutting_down'), '关机中');
+  assert.equal(formatInstanceStatus('starting'), '开机中');
+  assert.equal(formatInstanceStatus('shutdown_by_starting_error'), '开机异常关机');
+  assert.equal(formatInstanceStatus('future_custom_state'), 'future_custom_state');
+  setLang('en');
+  assert.equal(formatInstanceStatus('shutting_down'), 'Stopping');
+  setLang('zh');
+
+  const stopped = formatInstanceCardData({ uuid: 'inst-456', status: 'shutdown', charge_type: 'payg', payg_price: 2000, snapshot_gpu_alias_name: 'CPU', region_name: '北京B区' });
+  const kpi = summarizeInstancesKpi([card, stopped]);
+  assert.deepEqual(kpi, { total: 2, running: 1, shutdown: 1, runningPaygMilli: 880 });
+  assert.deepEqual(filterManagedInstances([card, stopped], { status: 'shutdown' }).map(x => x.uuid), ['inst-456']);
+  assert.deepEqual(filterManagedInstances([card, stopped], { query: 'train-a' }).map(x => x.uuid), ['inst-123']);
+
+  const calls = [];
+  const instApi = new Api(() => ({ token: 'tok', account: 'acc', appVersion: '6.62.0' }), async (url, init) => {
+    calls.push({ url, method: init.method, body: init.body ? JSON.parse(init.body) : undefined });
+    return { ok: true, status: 200, json: async () => ({ code: 'Success', data: { ok: true } }) };
+  });
+  await instApi.instanceMonitor('inst-123', 'acc');
+  await instApi.renameInstance('inst-123', 'my-box', 'acc');
+  await instApi.setInstanceSshPwd('inst-123', '', 'acc');
+  await instApi.setTimedShutdown('inst-123', '2026-12-27 00:00', 'acc');
+  await instApi.releaseInstance('inst-123', 'acc');
+  assert.deepEqual(calls.map(c => [c.method, c.url]), [
+    ['GET', '/api/v1/instance/monitor?instance_uuid=inst-123'],
+    ['PUT', '/api/v1/instance/name'],
+    ['PUT', '/api/v1/instance/ssh_pwd'],
+    ['POST', '/api/v1/instance/timed/shutdown'],
+    ['POST', '/api/v1/instance/release']
+  ]);
+  assert.deepEqual(calls[1].body, { instance_uuid: 'inst-123', instance_name: 'my-box' });
+  assert.deepEqual(calls[2].body, { instance_uuid: 'inst-123', new_pwd: '' });
+  assert.deepEqual(calls[3].body, { instance_uuid: 'inst-123', shutdown_at: '2026-12-27 00:00' });
+  assert.deepEqual(calls[4].body, { instance_uuid: 'inst-123' });
+});
+
+test('debugMockInstances injects isolated mock instances for start and clone testing only when debugMode is enabled', async () => {
+  setLang('zh');
+  const mocks = buildDebugMockInstances([{ region_sign: 'bj-B', region_name: '北京B区', visible: 'all', used_for: 'all' }]);
+  assert.equal(mocks.length, 3);
+  assert.equal(mocks[0].uuid, 'DEBUG-INST-SHUTDOWN');
+  assert.equal(mocks[0].region_sign, 'bj-B');
+  assert.equal(formatInstanceCardData(mocks[0]).isMock, true);
+  assert.equal(mocks[1].start_mode, 'non_gpu');
+  assert.equal(mocks[2].status, 'running');
+
+  // Inactive when debugMode is false
+  const fOff = fixture([existing('DEBUG-INST-SHUTDOWN')], { instances: async () => [] });
+  await fOff.update(s => { s.settings.debugMode = false; s.settings.debugMockInstances = true; });
+  await fOff.engine.tick();
+  assert.equal(fOff.read().tasks[0].status, 'active');
+  assert.equal(fOff.read().events.length, 0);
+
+  // Start task on mock shutdown instance succeeds in debugMode without real writes and auto-removes
+  const fStart = fixture([existing('DEBUG-INST-SHUTDOWN')], { instances: async () => [] });
+  await fStart.update(s => { s.settings.debugMode = true; s.settings.debugMockInstances = true; });
+  await fStart.engine.tick();
+  assert.equal(fStart.calls.some(c => ['powerOn', 'powerOff'].includes(c[0])), false);
+  assert.equal(fStart.read().tasks.length, 0);
+  assert.equal(fStart.read().events[0].simulated, true);
+
+  // Clone task on mock shutdown instance completes dry-run using mock snapshot (no snapshot API call!)
+  const tClone = { ...cloneTask(), sourceUuid: 'DEBUG-INST-SHUTDOWN' };
+  const fClone = fixture([tClone], {
+    instances: async () => [],
+    regions: async () => [{ data_center: 'dc-bj', region_name: '北京B区', region_sign: 'bj-B', visible: 'all', used_for: 'all' }],
+    machines: async () => [machine({ region_sign: 'bj-B', gpu_name: 'RTX 4090', max_instance_disk_size: 50 * GB })],
+    snapshot: async () => { throw new Error('Should use mock snapshot'); }
+  });
+  await fClone.update(s => { s.settings.debugMode = true; s.settings.debugMockInstances = true; });
+  await fClone.engine.tick();
+  assert.equal(fClone.calls.some(c => ['snapshot', 'powerOff', 'clone'].includes(c[0])), false);
+  assert.equal(fClone.calls.some(c => c[0] === 'quote'), true);
+  assert.equal(fClone.read().tasks.length, 0);
+  assert.equal(fClone.read().events[0].simulated, true);
 });

@@ -17,7 +17,7 @@
     if (openRunMenuId) { closeRunMenus(); return; }
     if (panelOpen) setPanelOpen(false);
   });
-  let taskStatusSnapshot = null;
+  let taskStatusSnapshot = null, seenEventIds = null;
   function renderTasks() {
     const s = read(), account = session().account;
     syncEditTaskState(s);
@@ -26,12 +26,22 @@
     const successCount = current.filter(t => t.status === 'success').length;
     const pausedCount = current.filter(t => t.status === 'idle' || t.status === 'cancelled').length;
     const nextSnapshot = new Map(s.tasks.map(t => [t.id, t.status]));
+    const nextEvents = new Set((s.events || []).map(e => e.eventId || `${e.id}:${e.createdAt}`));
     if (taskStatusSnapshot) {
       for (const t of current) {
-        if (taskStatusSnapshot.get(t.id) === 'active' && t.status === 'success') pushBubble(tr('bubbleSuccess', { name: t.name }), 'ok', { skipLog: true });
+        if (taskStatusSnapshot.get(t.id) === 'active' && t.status === 'success') pushBubble(tr('bubbleSuccess', { name: t.name }), t.simulated ? 'warn' : 'ok', { skipLog: true });
+      }
+      if (seenEventIds) {
+        for (const ev of s.events || []) {
+          const evKey = ev.eventId || `${ev.id}:${ev.createdAt}`;
+          if (seenEventIds.has(evKey)) continue;
+          const stillListed = s.tasks.some(t => t.id === (ev.taskId || ev.id));
+          if (!stillListed) pushBubble(tr('bubbleSuccess', { name: ev.taskName }), ev.simulated ? 'warn' : 'ok', { skipLog: true });
+        }
       }
     }
     taskStatusSnapshot = nextSnapshot;
+    seenEventIds = nextEvents;
     const loggedIn = !!session().token;
     const dotTone = !loggedIn ? 'err' : count > 0 ? (runner ? 'ok' : 'warn') : 'ok';
     const pillLabel = tr(!loggedIn ? 'pillWaitLogin' : count > 0 ? (runner ? 'pillMonitoring' : 'pillWaitTurn') : 'pillReady');
@@ -39,7 +49,7 @@
     statusPill.className = `status-pill ${dotTone}`;
     statusPillText.textContent = pillLabel;
     debugPill.hidden = !s.settings?.debugMode;
-    debugPillText.textContent = tr(s.settings?.debugMockStock ? 'pillDebugMock' : 'pillDebug');
+    debugPillText.textContent = tr((s.settings?.debugMockStock || s.settings?.debugMockInstances) ? 'pillDebugMock' : 'pillDebug');
     launcherBadge.textContent = String(count);
     launcherBadge.hidden = count === 0;
     launcher.title = tr('launcherTitle', { name: tr('appName'), count });

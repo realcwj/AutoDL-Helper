@@ -10,63 +10,7 @@
       }
     }, delay));
   }
-  let regionsLoaded = false, instancesGeneration = 0, loadedInstances = null;
-  const instanceList = el('div'), selectedInstances = new Map();
-  function renderInstanceRows() {
-    if (!loadedInstances) return;
-    instanceList.replaceChildren();
-    for (const r of loadedInstances) {
-      const cb = input('checkbox', '', { checked: selectedInstances.has(r.uuid), onchange: () => {
-        if (cb.checked) selectedInstances.set(r.uuid, r); else selectedInstances.delete(r.uuid);
-        refreshCloneEditor();
-      } });
-      const display = instanceDisplay(r);
-      instanceList.append(el('label', { class: 'check instance-option' }, cb, el('span', { class: 'instance-detail' },
-        el('strong', {}, r.name || r.uuid), el('span', { class: 'instance-meta' },
-          el('span', { class: `state-badge state-${display.tone}` }, display.status),
-          el('span', {}, tr('instanceGpuMeta', { gpu: display.gpu, count: display.count })), display.mode ? el('span', { class: 'muted' }, display.mode) : null))));
-    }
-    if (!loadedInstances.length) instanceList.append(el('p', {}, tr('noInstances')));
-  }
-  async function loadInstances() {
-    const generation = ++instancesGeneration, account = session().account;
-    const rows = await api.instances(account);
-    if (generation !== instancesGeneration || account !== session().account) return;
-    const previouslySelected = new Set(selectedInstances.keys());
-    selectedInstances.clear();
-    for (const r of rows) if (previouslySelected.has(r.uuid)) selectedInstances.set(r.uuid, r);
-    loadedInstances = rows;
-    renderInstanceRows();
-    refreshCloneEditor();
-  }
-  const existingModeOpt = el('option', { value: 'existing' }), cloneModeOpt = el('option', { value: 'clone' });
-  bindText(existingModeOpt, 'modeExistingOpt'); bindText(cloneModeOpt, 'modeCloneOpt');
-  const existingMode = el('select', {}, existingModeOpt, cloneModeOpt);
-  const clonePanel = el('div', { hidden: true });
-  existingMode.addEventListener('change', () => refreshCloneEditor());
-  views.existing.append(section(null, 'secSelectInstances', 'descSelectInstances', instanceList),
-    section(null, 'secStartExisting', 'descStartExisting',
-    label('lblPowerMode', existingMode), clonePanel,
-    iconButton('btnStartSelected', 'plusLg', safeAction(async () => {
-      if (!selectedInstances.size) throw new Error(tr('errSelectInstance'));
-      const account = session().account;
-      if (!account) throw new Error(tr('errLoginFirst'));
-      const rows = [...selectedInstances.values()];
-      const targetFilters = existingMode.value === 'clone' ? readCloneFilters() : null;
-      let added = 0;
-      await update(s => { for (const r of rows) {
-        if (s.tasks.some(t => t.account === account && t.status !== 'success' && t.kind === existingMode.value && (t.sourceUuid || t.instanceUuid) === r.uuid)) continue;
-        const id = uid(), cloning = existingMode.value === 'clone';
-        const taskObj = { id, kind: existingMode.value, name: cloning ? tr('taskClonePrefix', { name: r.name || r.uuid }) : (r.name || r.uuid), account,
-          ...(cloning ? { sourceUuid: r.uuid, marker: `ADLH-${id}`, targetFilters } : { instanceUuid: r.uuid }),
-          status: 'idle', createdAt: Date.now(), message: tr('msgIdleReady'), nextAt: 0 };
-        s.tasks.push(taskObj);
-        appendLog(s, Date.now(), tr('logTaskCreated', { name: taskObj.name, kind: tr(cloning ? 'kindClone' : 'kindExisting') }), 'ok', 'task', { taskId: id, kind: taskObj.kind, targetFilters });
-        added++;
-      } });
-      pushBubble(added ? tr(existingMode.value === 'clone' ? 'bubbleAddedClone' : 'bubbleAddedExisting', { count: added }) : tr('bubbleAlreadyMonitored'), added ? 'ok' : 'neutral');
-      show('tasks');
-    }), 'primary', true, 13)));
+  let regionsLoaded = false;
 
   function orderedPicker(titleKey, onChange = () => {}, onReorder = () => {}) {
     const selected = [], available = el('div', { class: 'picks' }), ordered = el('div', { class: 'ordered-list', role: 'list' }); let options = [];
@@ -925,10 +869,6 @@
     updateDrvMode();
     return { node: wrap, refresh, loadGpus, applyFilterValues, readFilters, resetScope, isReady: () => scopeReady };
   }
-  const primaryCloneEditor = createCloneFilterEditor('clone', () => [...selectedInstances.values()], () => existingMode.value === 'clone');
-  clonePanel.replaceWith(primaryCloneEditor.node);
-  function refreshCloneEditor() { primaryCloneEditor.refresh(); }
-  function readCloneFilters() { return primaryCloneEditor.readFilters(); }
 
   // 任务编辑模式（复用创建新实例表单，克隆与开机任务使用专用编辑视图）。
   const editOtherName = input('text', '');
@@ -1131,9 +1071,8 @@
     }
     createBar.hidden = false;
     editOtherView.hidden = true;
-    createSubViews.existing.hidden = createMode !== 'existing';
-    createSubViews.new.hidden = createMode !== 'new';
-    newLead.hidden = createMode !== 'new';
+    createSubViews.new.hidden = false;
+    newLead.hidden = false;
   }
   cancelEditTask = (opts = { returnToTasks: true }) => {
     if (!editingTask) return;
