@@ -13,6 +13,7 @@
   });
   window.addEventListener('keydown', e => {
     if (e.key !== 'Escape') return;
+    if (isConfirmModalOpen()) { closeConfirmModal(false); return; }
     if (isUpdateModalOpen()) { closeUpdateModal(); return; }
     if (openRunMenuId) { closeRunMenus(); return; }
     if (panelOpen) setPanelOpen(false);

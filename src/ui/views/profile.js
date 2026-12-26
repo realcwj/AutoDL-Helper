@@ -221,7 +221,7 @@
     const copyLabel = copyBtn.querySelector('span');
     const linkRow = el('div', { class: 'profile-wx-link-box', hidden: true },
       linkLabel,
-      el('div', { class: 'profile-wx-link-row' }, linkInput, copyBtn));
+      linkInput);
     wxQrNodes = { img, overlay, overlayText, overlayBtn, statusDot, statusText, statusWrap, refreshBtn, titleEl, subEl, refreshLabel, linkRow, linkLabel, linkInput, copyBtn, copyLabel };
     updateWxCardUi();
     return el('div', { class: 'profile-wx-card' },
@@ -229,7 +229,7 @@
       subEl,
       el('div', { class: 'profile-wx-qr-frame' }, img, overlay),
       statusWrap,
-      refreshBtn,
+      el('div', { class: 'profile-wx-actions' }, refreshBtn, copyBtn),
       linkRow);
   }
   async function loadProfile(force = false) {
@@ -282,7 +282,13 @@
     syncCreateSpecOptions();
   }
   async function handleLogout() {
-    if (!window.confirm(tr('profileConfirmLogout'))) return;
+    const ok = await openConfirmDialog({
+      title: tr('instConfirmTitleLogout'),
+      desc: tr('profileConfirmLogout'),
+      confirmText: tr('profileLogout'),
+      danger: true
+    });
+    if (!ok) return;
     const s = session();
     const isDebug = Boolean(read().settings?.debugMode);
     if (!isDebug && s.token && s.account) {

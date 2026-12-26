@@ -24,6 +24,7 @@
     releaseConfirmDraft: '',
     cloneOpenUuid: '',
     cloneUseCustom: false,
+    drawerTabByUuid: new Map(),
     opsTabByUuid: new Map(),
     opDrafts: new Map()
   };
@@ -73,6 +74,14 @@
     instPollTimer = setTimeout(() => {
       if (!panelOpen || activeTab !== 'instances' || document.hidden) {
         stopInstancesPolling();
+        return;
+      }
+      const activeEl = root.activeElement;
+      const editingField = activeEl && views.instances.contains(activeEl)
+        && ['INPUT', 'TEXTAREA', 'SELECT'].includes(activeEl.tagName)
+        && activeEl.dataset?.instSearch !== '1';
+      if (editingField) {
+        syncInstancesPolling(items);
         return;
       }
       void loadInstancesTab(true);
@@ -132,7 +141,7 @@
       renderInstancesTab();
     }, '', false, 11);
     const head = el('div', { class: 'profile-ssh-head' },
-      el('h3', { class: 'section-title', style: 'margin:0' }, biIcon('key', 14), el('span', {}, tr('profileSecSshKeys')), el('span', { class: 'profile-badge' }, tr('profileSshKeyCount', { count: sshKeyState.list.length }))),
+      el('h3', { class: 'section-title', style: 'margin:0' }, biIcon('key', 14), el('span', {}, tr('profileSecSshKeys')), el('span', { class: 'profile-badge' }, tr('instSshKeyCountShort', { count: sshKeyState.list.length }))),
       el('div', { style: 'display:flex;align-items:center;gap:6px' },
         iconButton(tr('profileRefresh'), 'reset', () => { void loadSshKeys(true); }, '', false, 11),
         addBtn));
@@ -180,18 +189,26 @@
           el('div', { class: 'profile-ssh-info' },
             el('strong', {}, k.note || `#${k.id}`),
             el('code', {}, preview)),
-          iconButton(tr('btnRemoveTask'), 'trash3', safeAction(async () => {
-            if (!window.confirm(tr('profileSshKeyDeleteConfirm', { note: k.note || `#${k.id}` }))) return;
-            if (isDebug) {
-              const msg = tr('instDebugSkipped', { action: tr('btnRemoveTask'), uuid: String(k.id) });
-              await update(st => appendLog(st, Date.now(), msg, 'warn', 'task', { action: 'deleteSshKey', keyId: k.id, debugMode: true }));
-              pushBubble(msg, 'warn', { skipLog: true });
-              return;
-            }
-            await api.deleteSshKey(k.id, session().account);
-            pushBubble(tr('profileSshKeyDeleted'), 'ok');
-            await loadSshKeys(true);
-          }), 'danger', false, 11));
+          el('div', { class: 'profile-ssh-row-actions' },
+            iconButton(tr('instBtnCopy'), 'clipboard', () => { void copySensitiveText(rawKey); }, '', false, 11),
+            iconButton(tr('btnRemoveTask'), 'trash3', safeAction(async () => {
+              const ok = await openConfirmDialog({
+                title: tr('instConfirmTitleDeleteKey'),
+                desc: tr('profileSshKeyDeleteConfirm', { note: k.note || `#${k.id}` }),
+                confirmText: tr('btnRemoveTask'),
+                danger: true
+              });
+              if (!ok) return;
+              if (isDebug) {
+                const msg = tr('instDebugSkipped', { action: tr('btnRemoveTask'), uuid: String(k.id) });
+                await update(st => appendLog(st, Date.now(), msg, 'warn', 'task', { action: 'deleteSshKey', keyId: k.id, debugMode: true }));
+                pushBubble(msg, 'warn', { skipLog: true });
+                return;
+              }
+              await api.deleteSshKey(k.id, session().account);
+              pushBubble(tr('profileSshKeyDeleted'), 'ok');
+              await loadSshKeys(true);
+            }), 'danger', false, 11)));
       });
       nodes.push(el('div', { class: 'profile-ssh-list' }, ...rows));
     }
@@ -201,7 +218,14 @@
     const account = session().account;
     if (!account) throw new Error(tr('errLoginFirst'));
     const displayName = item.name || item.uuid;
-    if (!window.confirm(tr('instConfirmRestart', { name: displayName, uuid: item.uuid }))) return;
+    const ok = await openConfirmDialog({
+      title: tr('instConfirmTitleRestart'),
+      desc: tr('instConfirmRestart', { name: displayName, uuid: item.uuid }),
+      note: tr('instRestartNote'),
+      confirmText: tr('instBtnRestart'),
+      danger: true
+    });
+    if (!ok) return;
     const settings = normalizeSettings(read().settings);
     let sentPowerOff = false;
     if (settings.debugMode) {
@@ -254,7 +278,14 @@
     }
     const displayName = item.name || item.uuid;
     const settings = normalizeSettings(read().settings);
-    if (!settings.debugMode && !window.confirm(tr('instConfirmQueueStart', { name: displayName, uuid: item.uuid }))) return;
+    if (!settings.debugMode) {
+      const ok = await openConfirmDialog({
+        title: tr('instConfirmTitlePowerOn'),
+        desc: tr('instConfirmQueueStart', { name: displayName, uuid: item.uuid }),
+        confirmText: tr('instBtnPowerOn')
+      });
+      if (!ok) return;
+    }
     const id = uid();
     await update(s => {
       if (s.tasks.some(t => t.account === account && t.kind === 'existing' && t.instanceUuid === item.uuid)) return;
@@ -336,6 +367,7 @@
       instState.pwdEditingUuid = '';
       instState.releaseOpenUuid = '';
       instState.cloneOpenUuid = '';
+      instState.drawerTabByUuid.clear();
       instState.opsTabByUuid.clear();
       instState.opDrafts.clear();
       instCloneEditor = null;
@@ -441,11 +473,17 @@
     const actions = el('div', { class: 'inst-actions' });
     if (item.isRunning && item.startMode === 'gpu') {
       actions.append(
-        iconButton(tr('instBtnRestart'), 'repeat', safeAction(() => queueRestartTask(item)), '', false, 12),
         iconButton(tr('instBtnPowerOff'), 'power', safeAction(async () => {
-          if (!window.confirm(tr('instConfirmPowerOff', { name: displayName, uuid: item.uuid }))) return;
+          const ok = await openConfirmDialog({
+            title: tr('instConfirmTitlePowerOff'),
+            desc: tr('instConfirmPowerOff', { name: displayName, uuid: item.uuid }),
+            confirmText: tr('instBtnPowerOff'),
+            danger: true
+          });
+          if (!ok) return;
           await runInstMutation(tr('instBtnPowerOff'), item.uuid, () => api.powerOff(item.uuid, instState.account), 'instActionOkPowerOff');
-        }), 'danger', false, 12));
+        }), 'danger', false, 12),
+        iconButton(tr('instBtnRestart'), 'repeat', safeAction(() => queueRestartTask(item)), 'inst-btn-ghost', false, 12));
     } else if (hasStartTask) {
       actions.append(iconButton(tr('instBtnViewTask'), 'listTask', () => show('tasks'), 'primary', false, 12));
     } else if (item.isShutdown || (item.isRunning && item.startMode === 'non_gpu')) {
@@ -453,12 +491,17 @@
       actions.append(iconButton(startLabel, 'playFill', safeAction(() => queueExistingStartTask(item)), 'primary', false, 12));
       if (item.isShutdown && item.chargeType === 'payg') {
         actions.append(iconButton(tr('instBtnNonGpuStart'), 'power', safeAction(async () => {
-          if (!window.confirm(tr('instConfirmNonGpuStart', { name: displayName, uuid: item.uuid }))) return;
+          const ok = await openConfirmDialog({
+            title: tr('instConfirmTitleNonGpu'),
+            desc: tr('instConfirmNonGpuStart', { name: displayName, uuid: item.uuid }),
+            confirmText: tr('instBtnNonGpuStart')
+          });
+          if (!ok) return;
           await runInstMutation(tr('instBtnNonGpuStart'), item.uuid, () => api.powerOnNonGpu(item.uuid, instState.account), 'instActionOkNonGpuStart');
-        }), '', false, 12));
+        }), 'inst-btn-ghost', false, 12));
       }
     } else if (item.isRunning) {
-      actions.append(iconButton(tr('instBtnRestart'), 'repeat', safeAction(() => queueRestartTask(item)), '', false, 12));
+      actions.append(iconButton(tr('instBtnRestart'), 'repeat', safeAction(() => queueRestartTask(item)), 'inst-btn-ghost', false, 12));
     }
     actions.append(
       iconButton(tr('instBtnClone'), 'repeat', () => {
@@ -471,12 +514,12 @@
           getOrCreateInstCloneEditor(rawRow);
         }
         renderInstancesTab();
-      }, isCloneOpen ? 'selected' : '', false, 12),
+      }, isCloneOpen ? 'selected' : 'inst-btn-ghost', false, 12),
       iconButton(tr('instBtnRename'), 'pencilSquare', () => {
         if (instState.renamingUuid === item.uuid) instState.renamingUuid = '';
         else { instState.renamingUuid = item.uuid; instState.renameDraft = item.name; }
         renderInstancesTab();
-      }, '', false, 12),
+      }, 'inst-btn-ghost', false, 12),
       iconButton(tr(isExpanded ? 'instBtnCollapse' : 'instBtnDetail'), isExpanded ? 'chevronDown' : 'terminal', () => {
         if (isExpanded) instState.expanded.delete(item.uuid);
         else instState.expanded.add(item.uuid);
@@ -657,9 +700,14 @@
         el('div', { class: 'inst-sub-head' },
           el('span', { class: 'inst-sub-title' }, biIcon('sliders2', 12), el('span', {}, tr('instSecOps')))),
         opsTabs);
-      const requireConfirm = actionLabel => window.confirm(tr('instOpConfirm', { name: displayName, uuid: item.uuid, action: actionLabel }));
+      const requireConfirm = (actionLabel, danger = false) => openConfirmDialog({
+        title: actionLabel,
+        desc: tr('instOpConfirm', { name: displayName, uuid: item.uuid, action: actionLabel }),
+        confirmText: actionLabel,
+        danger
+      });
       if (activeOp === 'saveImage') {
-        const nameInp = input('text', opDraft.saveImgName, { placeholder: tr('instSaveImgNamePh'), maxlength: 32 });
+        const nameInp = input('text', opDraft.saveImgName, { placeholder: tr('instSaveImgNamePh'), maxlength: 32, disabled: !item.isShutdown });
         nameInp.addEventListener('input', () => { opDraft.saveImgName = nameInp.value; });
         const saveBtn = button(tr('instBtnSubmit'), safeAction(async () => {
           if (!item.isShutdown) throw new Error(tr('instOpNeedShutdown'));
@@ -670,10 +718,12 @@
             const check = await api.checkPrivateImageName(nm, instState.account, 0);
             if (check?.existed) throw new Error(tr('instSaveImgExisted'));
           }
-          if (!requireConfirm(tr('instOpSaveImage'))) return;
+          if (!await requireConfirm(tr('instOpSaveImage'))) return;
           await runInstMutation(tr('instOpSaveImage'), item.uuid, () => api.saveInstanceImage(item.uuid, nm, instState.account), 'instActionOkSaveImg');
           opDraft.saveImgName = '';
         }), 'primary');
+        saveBtn.disabled = !item.isShutdown;
+        if (!item.isShutdown) saveBtn.title = tr('instOpNeedShutdown');
         opsBox.append(el('div', { class: 'inst-ops-panel' },
           el('span', { class: 'muted', style: 'margin:0;font-size:11.5px' }, tr(item.isShutdown ? 'instSaveImgHint' : 'instOpNeedShutdown')),
           el('div', { class: 'inst-ops-row' }, nameInp, saveBtn)));
@@ -767,13 +817,15 @@
             imageObj = { type: 'app', uuid: hit.uuid, image_id: Number(hit.id) || 0, app_name: hit.name || hit.uuid, version_id: Number(ver.id) || 0, version: String(ver.image_version || '') };
           }
           const payload = buildChangeImagePayload(item.uuid, imageObj);
-          if (!requireConfirm(tr('instOpChangeImage'))) return;
+          if (!await requireConfirm(tr('instOpChangeImage'), true)) return;
           await runInstMutation(tr('instOpChangeImage'), item.uuid, async () => {
             await api.changeInstanceImage(payload, instState.account);
             await api.init(item.uuid, instState.account);
           }, 'instActionOkChangeImg');
           opDraft.changeImgConfirm = false;
         }), 'danger');
+        submitChangeImg.disabled = !item.isShutdown;
+        if (!item.isShutdown) submitChangeImg.title = tr('instOpNeedShutdown');
         opsBox.append(el('div', { class: 'inst-ops-panel' },
           el('span', { class: 'muted', style: 'margin:0;font-size:11.5px' }, tr(item.isShutdown ? 'instChangeImgWarn' : 'instOpNeedShutdown')),
           tPicks,
@@ -790,10 +842,12 @@
         const resetBtn = button(tr('instOpReset'), safeAction(async () => {
           if (!item.isShutdown) throw new Error(tr('instOpNeedShutdown'));
           if (!confirmCb.checked) throw new Error(tr('instErrNeedConfirm'));
-          if (!requireConfirm(tr('instOpReset'))) return;
+          if (!await requireConfirm(tr('instOpReset'), true)) return;
           await runInstMutation(tr('instOpReset'), item.uuid, () => api.init(item.uuid, instState.account), 'instActionOkReset');
           opDraft.resetConfirm = false;
         }), 'danger');
+        resetBtn.disabled = !item.isShutdown;
+        if (!item.isShutdown) resetBtn.title = tr('instOpNeedShutdown');
         opsBox.append(el('div', { class: 'inst-ops-panel' },
           el('span', { class: 'muted', style: 'margin:0;font-size:11.5px' }, tr(item.isShutdown ? 'instResetWarn' : 'instOpNeedShutdown')),
           el('div', { class: 'inst-ops-row', style: 'justify-content:space-between' },
@@ -835,7 +889,7 @@
         }));
         const submitDisk = button(tr('instBtnSubmit'), safeAction(async () => {
           const body = buildDiskBody(false);
-          if (!requireConfirm(tr('instOpDisk'))) return;
+          if (!await requireConfirm(tr('instOpDisk'))) return;
           await runInstMutation(tr('instOpDisk'), item.uuid, () => api.changeDataDisk(body, instState.account), 'instActionOkDisk');
         }), 'primary');
         opsBox.append(el('div', { class: 'inst-ops-panel' },
@@ -857,11 +911,15 @@
           if (!item.isShutdown) throw new Error(tr('instOpNeedShutdown'));
           const targetNum = Number(gpuSel.value);
           const operate_type = targetNum > item.gpuCount ? 'improve_configuration' : 'reduce_configuration';
-          if (!requireConfirm(tr('instOpConfig'))) return;
+          if (!await requireConfirm(tr('instOpConfig'))) return;
           await runInstMutation(tr('instOpConfig'), item.uuid, () => api.changeInstanceConfig({
             operate_type, gpu_num: targetNum, instance_uuid: item.uuid, coupon_id_list: []
           }, instState.account), 'instActionOkConfig');
         }), 'primary');
+        const cfgAllowed = item.chargeType === 'payg' && item.isShutdown;
+        submitCfg.disabled = !cfgAllowed;
+        gpuSel.disabled = !cfgAllowed;
+        if (!cfgAllowed) submitCfg.title = tr(item.chargeType !== 'payg' ? 'instOpNeedPayg' : 'instOpNeedShutdown');
         opsBox.append(el('div', { class: 'inst-ops-panel' },
           el('span', { class: 'muted', style: 'margin:0;font-size:11.5px' }, tr(item.chargeType !== 'payg' ? 'instOpNeedPayg' : item.isShutdown ? 'instConfigHint' : 'instOpNeedShutdown')),
           el('div', { class: 'inst-ops-row' }, gpuSel, submitCfg)));
@@ -877,7 +935,7 @@
           durInp.addEventListener('input', () => { opDraft.billDuration = durInp.value; });
           const submitBill = button(tr('instBillToPrepay'), safeAction(async () => {
             if (item.timedShutdownAt) throw new Error(tr('instBillTimedWarn'));
-            if (!requireConfirm(tr('instBillToPrepay'))) return;
+            if (!await requireConfirm(tr('instBillToPrepay'))) return;
             await runInstMutation(tr('instBillToPrepay'), item.uuid, () => api.changeInstanceToPrepay(item.uuid, typeSel.value, Number(durInp.value) || 1, instState.account), 'instActionOkBilling');
           }), 'primary');
           opsBox.append(el('div', { class: 'inst-ops-panel' },
@@ -898,7 +956,7 @@
             renderInstancesTab();
           }));
           const submitPayg = button(tr('instBillToPayg'), safeAction(async () => {
-            if (!requireConfirm(tr('instBillToPayg'))) return;
+            if (!await requireConfirm(tr('instBillToPayg'))) return;
             await runInstMutation(tr('instBillToPayg'), item.uuid, () => api.changeInstanceToPayg(item.uuid, instState.account), 'instActionOkBilling');
           }), 'primary');
           opsBox.append(el('div', { class: 'inst-ops-panel' },
@@ -932,7 +990,7 @@
           if (!targetSel.value) throw new Error(tr('instCopyErrTarget'));
           const paths = buildFileTransferPaths(pathInp.value);
           if (!paths) throw new Error(tr('instCopyErrPath'));
-          if (!requireConfirm(tr('instCopyStartBtn'))) return;
+          if (!await requireConfirm(tr('instCopyStartBtn'))) return;
           await runInstMutation(tr('instCopyStartBtn'), item.uuid, () => api.startFileTransfer({
             src_instance_uuid: item.uuid,
             dst_instance_uuid: targetSel.value,
@@ -981,7 +1039,29 @@
           el('div', { class: 'inst-release-form' }, confirmInp, confirmBtn));
       }
 
-      card.append(el('div', { class: 'inst-drawer' }, el('div', { class: 'inst-detail-grid' }, sshBox, svcBox, timedBox, monBox, opsBox, dangerBox)));
+      const activeDrawerTab = instState.drawerTabByUuid.get(item.uuid) || 'connect';
+      const drawerTabBar = el('div', { class: 'inst-drawer-tabs', role: 'tablist' }, ...[
+        ['connect', 'instDrawerConnect'],
+        ['monitor', 'instDrawerMonitor'],
+        ['ops', 'instDrawerOps']
+      ].map(([dtKey, lblKey]) =>
+        el('button', {
+          type: 'button',
+          role: 'tab',
+          'aria-selected': String(activeDrawerTab === dtKey),
+          class: activeDrawerTab === dtKey ? 'selected' : '',
+          onclick: () => {
+            if (activeDrawerTab === dtKey) return;
+            instState.drawerTabByUuid.set(item.uuid, dtKey);
+            renderInstancesTab();
+          }
+        }, tr(lblKey))));
+      const drawerContent = activeDrawerTab === 'monitor'
+        ? el('div', { class: 'inst-detail-grid' }, monBox, timedBox.classList.add('span-2') || timedBox)
+        : activeDrawerTab === 'ops'
+          ? el('div', { class: 'inst-detail-grid' }, opsBox, dangerBox)
+          : el('div', { class: 'inst-detail-grid' }, sshBox, svcBox.classList.add('span-2') || svcBox);
+      card.append(el('div', { class: 'inst-drawer' }, drawerTabBar, drawerContent));
     }
     return card;
   }
@@ -998,11 +1078,9 @@
             iconButton(tr('instGoProfile'), 'personCircle', () => show('profile'), 'primary', false, 13)))));
       return;
     }
-    const subVals = ['list', 'ssh'];
-    const subIdx = Math.max(0, subVals.indexOf(instState.subTab));
-    const subThumb = el('span', { class: 'seg-thumb', 'aria-hidden': 'true', style: `transform:translateX(${subIdx * 100}%)` });
-    const subSwitch = el('div', { class: 'seg-control seg-2', role: 'tablist', style: 'max-width:300px' },
-      subThumb,
+    const statusText = instState.loading ? tr('instLoading') :
+      instState.fetchedAt ? tr('instUpdatedAt', { time: formatDateTime(instState.fetchedAt).slice(11) }) : '';
+    const subTabs = el('div', { class: 'inst-sub-tabs', role: 'tablist' },
       ...[['list', 'instSubInstances', 'hdd'], ['ssh', 'instSubSshKeys', 'key']].map(([val, lblKey, ic]) =>
         el('button', {
           type: 'button',
@@ -1021,6 +1099,10 @@
             }
           }
         }, biIcon(ic, 12), el('span', {}, tr(lblKey)))));
+    const subMeta = el('div', { class: 'inst-sub-meta' },
+      ...(instState.subTab === 'list' && instAutoPolling ? [el('span', { class: 'inst-auto-badge' }, tr('instAutoRefreshBadge'))] : []),
+      ...(instState.subTab === 'list' && statusText ? [el('span', {}, statusText)] : []));
+    const subSwitch = el('div', { class: 'inst-sub-bar' }, subTabs, subMeta);
     if (instState.subTab === 'ssh') {
       stopInstancesPolling();
       views.instances.replaceChildren(el('div', { class: 'inst-shell' }, subSwitch, buildSshKeysSection()));
@@ -1047,15 +1129,10 @@
     refreshBtn.disabled = instState.loading;
     const filterPills = el('div', { class: 'inst-filters' }, ...[['all', 'instFilterAll'], ['running', 'instFilterRunning'], ['shutdown', 'instFilterShutdown']].map(([val, key]) =>
       button(tr(key), () => { instState.statusFilter = val; renderInstancesTab(); }, instState.statusFilter === val ? 'selected' : '')));
-    const statusText = instState.loading ? tr('instLoading') :
-      instState.fetchedAt ? tr('instUpdatedAt', { time: formatDateTime(instState.fetchedAt).slice(11) }) : '';
     const controls = el('div', { class: 'inst-controls' },
-      el('div', { class: 'inst-bar-top' }, el('div', { class: 'inst-search' }, biIcon('search', 13), searchInp), refreshBtn),
-      el('div', { class: 'inst-bar-sub' },
-        filterPills,
-        el('div', { style: 'display:flex;align-items:center;gap:8px;flex-wrap:wrap' },
-          ...(instAutoPolling ? [el('span', { class: 'inst-auto-badge' }, tr('instAutoRefreshBadge'))] : []),
-          el('span', { class: 'muted', style: 'margin:0;font-size:11.5px' }, statusText))));
+      el('div', { class: 'inst-search' }, biIcon('search', 13), searchInp),
+      filterPills,
+      refreshBtn);
 
     const listNodes = [];
     if (instState.error) listNodes.push(el('div', { class: 'rank-banner tone-err' }, el('span', {}, tr('instErrLoad', { error: instState.error }))));

@@ -247,6 +247,52 @@
   let runUpdateCheck = () => Promise.resolve();
   let onRankingTabEnter = () => {}, stopRankingPolling = () => {}, syncRankingPolling = () => {}, syncRankingPriceDefault = () => {}, syncCreateSpecOptions = () => {}, renderRanking = () => {};
   let isUpdateModalOpen = () => false, closeUpdateModal = () => {};
+  let confirmResolver = null, confirmTrigger = null;
+  const cmTitleEl = el('h3', { class: 'update-modal-title', id: 'adlh-confirm-modal-title' });
+  const cmDescEl = el('p', { class: 'update-modal-desc', id: 'adlh-confirm-modal-desc' });
+  const cmNoteEl = el('p', { class: 'confirm-modal-note', hidden: true });
+  const cmIconEl = el('div', { class: 'update-modal-icon', 'aria-hidden': 'true' });
+  const cmOkBtn = el('button', { type: 'button', class: 'primary', onclick: () => closeConfirmModal(true) });
+  const cmCancelBtn = el('button', { type: 'button', onclick: () => closeConfirmModal(false) });
+  const confirmModalCard = el('div', { class: 'update-modal-card confirm-modal-card' },
+    cmIconEl, cmTitleEl, cmDescEl, cmNoteEl,
+    el('div', { class: 'update-modal-sub-actions confirm-modal-actions' }, cmCancelBtn, cmOkBtn));
+  const confirmModal = el('div', {
+    class: 'update-modal confirm-modal',
+    role: 'alertdialog',
+    'aria-modal': 'true',
+    'aria-labelledby': 'adlh-confirm-modal-title',
+    'aria-describedby': 'adlh-confirm-modal-desc',
+    hidden: true,
+    onclick: e => { if (e.target === confirmModal) closeConfirmModal(false); }
+  }, confirmModalCard);
+  const isConfirmModalOpen = () => !confirmModal.hidden;
+  function closeConfirmModal(result = false) {
+    if (confirmModal.hidden) return;
+    confirmModal.hidden = true;
+    const resolve = confirmResolver;
+    const trigger = confirmTrigger;
+    confirmResolver = null;
+    confirmTrigger = null;
+    if (trigger && typeof trigger.focus === 'function' && trigger.isConnected) trigger.focus();
+    if (resolve) resolve(Boolean(result));
+  }
+  function openConfirmDialog({ title = '', desc = '', note = '', confirmText = '', cancelText = '', danger = false, trigger = null } = {}) {
+    if (confirmResolver) closeConfirmModal(false);
+    confirmTrigger = trigger || (root.activeElement instanceof HTMLElement ? root.activeElement : null);
+    cmIconEl.className = `update-modal-icon${danger ? ' is-danger' : ''}`;
+    cmIconEl.replaceChildren(biIcon(danger ? 'power' : 'patchCheck', 20));
+    cmTitleEl.textContent = title || tr('appName');
+    cmDescEl.textContent = desc || '';
+    cmNoteEl.hidden = !note;
+    cmNoteEl.textContent = note || '';
+    cmOkBtn.textContent = confirmText || tr('confirmOk');
+    cmOkBtn.className = danger ? 'danger-solid' : 'primary';
+    cmCancelBtn.textContent = cancelText || tr('instBtnCancel');
+    confirmModal.hidden = false;
+    setTimeout(() => (danger ? cmCancelBtn : cmOkBtn).focus(), 20);
+    return new Promise(resolve => { confirmResolver = resolve; });
+  }
   let updateDotVersion = '';
   const headAppName = el('strong');
   const isAlphaChannel = CHANNEL === 'alpha';
@@ -296,7 +342,7 @@
       el('div', { class: 'head-actions' }, githubHeaderLink, closeBtn)),
     el('div', { class: 'header-meta' }, subCaption, statusLine),
     tabs);
-  panel.append(panelBody, topBar);
+  panel.append(panelBody, topBar, confirmModal);
   const syncTopPadding = () => {
     const h = topBar.offsetHeight;
     if (h > 40) {

@@ -238,10 +238,10 @@
         regionOrder.push(regionName);
       }
       const gpuNum = Number(m.gpu_number);
-      const totalNum = Number.isFinite(gpuNum) && gpuNum > 0 ? gpuNum : 0;
       const rawIdleNum = Number(m.gpu_idle_num);
       const rawIdle = Number.isFinite(rawIdleNum) && rawIdleNum > 0 ? rawIdleNum : 0;
       const idle = bookableIdleCount(m);
+      const totalNum = Math.max(Number.isFinite(gpuNum) && gpuNum > 0 ? gpuNum : 0, idle);
       const pricing = extractPaygPricing(m);
       const tags = Array.isArray(m.machine_tag_info) ? m.machine_tag_info.map(t => String(t || '').trim()).filter(Boolean) : [];
       const fpRate = String(m.floating_point_hash_rate || '').trim();

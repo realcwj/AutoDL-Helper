@@ -782,7 +782,19 @@
     instBtnLoadList: { zh: '加载列表', en: 'Load list' },
     profileWxCopyLink: { zh: '复制链接', en: 'Copy link' },
     profileWxLinkCopied: { zh: '已复制微信登录链接', en: 'WeChat login link copied' },
-    profileWxLinkLabel: { zh: '微信登录链接', en: 'WeChat login link' }
+    profileWxLinkLabel: { zh: '微信登录链接', en: 'WeChat login link' },
+    confirmOk: { zh: '确定', en: 'Confirm' },
+    instDrawerConnect: { zh: '连接与服务', en: 'Connect & URLs' },
+    instDrawerMonitor: { zh: '监控与定时', en: 'Usage & timer' },
+    instDrawerOps: { zh: '高级操作', en: 'Advanced' },
+    instSshKeyCountShort: { zh: '{count} / 10', en: '{count} / 10' },
+    instRestartNote: { zh: '按量计费关机会释放 GPU，再次开机可能需等待空闲卡。', en: 'PAYG shutdown releases the GPU; restarting may wait for free capacity.' },
+    instConfirmTitlePowerOff: { zh: '确认关机', en: 'Stop instance' },
+    instConfirmTitlePowerOn: { zh: '确认开机', en: 'Start instance' },
+    instConfirmTitleNonGpu: { zh: '无卡模式开机', en: 'CPU-only start' },
+    instConfirmTitleRestart: { zh: '关机并自动开机', en: 'Stop & auto-start' },
+    instConfirmTitleLogout: { zh: '退出登录', en: 'Sign out' },
+    instConfirmTitleDeleteKey: { zh: '删除 SSH 公钥', en: 'Delete SSH key' }
   };
   const detectBrowserLang = (nav = globalThis.navigator) => {
     const raw = String(nav?.languages?.[0] || nav?.language || '').trim().toLowerCase();

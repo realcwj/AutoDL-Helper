@@ -1625,20 +1625,35 @@ test('AutoPanel URLs, transition detection, image/key validators, community/app 
   assert.deepEqual(calls[1].body, { instance_uuid: 'u1', shutdown_at: null });
   assert.deepEqual(calls[17].body, { key_id: 99 });
 
-  // Ranking aggregation keeps regionSigns for prefillCreateFromRanking
+  // Ranking aggregation keeps regionSigns for prefillCreateFromRanking and clamps totalGpus >= idleGpus
   const agg = aggregateMarketRanking({
-    manifest: normalizeRankingManifest({ items: [{ name: 'RTX 4090', rank: 1, tier: 'S' }] }),
+    manifest: normalizeRankingManifest({ items: [{ name: 'RTX 4090', rank: 1, tier: 'S' }, { name: 'RTX 3090', rank: 2, tier: 'A' }] }),
     regions: [{ region_sign: 'west-B', region_name: '西北B区', visible: 'all', used_for: 'all' }],
     gpuSummaries: [],
-    machines: [{
-      gpu_name: 'RTX 4090', region_sign: 'west-B', region_name: '西北B区',
-      gpu_idle_num: 2, gpu_total_num: 4, payg: true, on_line: 1, health_status: 0, heart_status: 0,
-      payg_price: 2180, member_payg_price: 1980, mem_per_gpu: 64 * GB, cpu_per_gpu: 16
-    }],
+    machines: [
+      {
+        gpu_name: 'RTX 4090', region_sign: 'west-B', region_name: '西北B区',
+        gpu_idle_num: 2, gpu_number: 4, payg: true, on_line: 1, health_status: 0, heart_status: 0,
+        payg_price: 2180, member_payg_price: 1980, mem_per_gpu: 64 * GB, cpu_per_gpu: 16
+      },
+      {
+        gpu_name: 'RTX 3090', region_sign: 'west-B', region_name: '西北B区',
+        gpu_idle_num: 3, gpu_number: 0, payg: true, on_line: 1, health_status: 0, heart_status: 0,
+        payg_price: 1200, member_payg_price: 1080, mem_per_gpu: 40 * GB, cpu_per_gpu: 12
+      }
+    ],
     machineTags: [],
     hasMarket: true
   });
-  assert.deepEqual(agg.items[0].regions[0].regionSigns, ['west-B']);
+  const r4090 = agg.items.find(x => x.name === 'RTX 4090');
+  const r3090 = agg.items.find(x => x.name === 'RTX 3090');
+  assert.deepEqual(r4090.regions[0].regionSigns, ['west-B']);
+  assert.equal(r4090.idleGpus, 2);
+  assert.equal(r4090.totalGpus, 4);
+  assert.equal(r3090.idleGpus, 3);
+  assert.equal(r3090.totalGpus, 3);
+  assert.equal(r3090.regions[0].totalGpus, 3);
+  assert.equal(r3090.regions[0].tiers[0].totalGpus, 3);
 });
 
 test('Restart task with waitShutdownFirst waits for shutdown before powering back on and avoids false success', async () => {
