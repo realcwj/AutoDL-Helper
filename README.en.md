@@ -4,7 +4,7 @@
 Multi-instance GPU startup, filtered instance creation, cloning, and live GPU ranking.</p>
 
 <p align="center">
-  <a href="https://github.com/realcwj/AutoDL-Helper/releases/tag/latest"><img src="https://img.shields.io/badge/version-1.4.4-2563eb?style=flat-square" alt="version"></a>
+  <a href="https://github.com/realcwj/AutoDL-Helper/releases/tag/latest"><img src="https://img.shields.io/badge/version-1.5.0-2563eb?style=flat-square" alt="version"></a>
   <a href="https://github.com/realcwj/AutoDL-Helper/releases/tag/alpha"><img src="https://img.shields.io/badge/channel-alpha-d97706?style=flat-square" alt="alpha"></a>
   <a href="https://greasyfork.org/zh-CN/scripts/612945-autodl-%E5%8A%A9%E6%89%8B"><img src="https://img.shields.io/badge/Tampermonkey-userscript-334155?style=flat-square" alt="Tampermonkey"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MITNC--1.1-475569?style=flat-square" alt="MITNC-1.1 license"></a>
@@ -53,7 +53,7 @@ Multi-instance GPU startup, filtered instance creation, cloning, and live GPU ra
       </picture>
       <br />
       <b>My tasks</b><br />
-      Tasks start Ready and support 1–99 repeat runs, Pause, Run again, Delete, and read-only reconciliation.
+      Tasks start Ready and support 1–99 repeat runs, Pause, Run again, Edit, Delete, and read-only reconciliation.
     </td>
   </tr>
   <tr>
@@ -117,7 +117,7 @@ The panel includes 7 tabs (defaulting to **Profile**):
 | Tab | Summary |
 | :--- | :--- |
 | **Profile** | Fixed-layout overview of Available / Frozen / Voucher balance, coupons, account info, membership & verification (identity, student, enterprise), and quotas; unauthenticated sessions show a sign-in prompt |
-| **My tasks** | Categorized spec cards with static short IDs; supports **Run** (dropdown stepper for 1–99 repeat runs, default `2×`), **Pause**, **Run again**, **Delete**, and read-only timeout reconciliation |
+| **My tasks** | Categorized spec cards with static short IDs; supports **Run** (dropdown stepper for 1–99 repeat runs, default `2×`), **Pause**, **Run again**, **Edit**, **Delete**, and read-only timeout reconciliation |
 | **Create task** | Switches between **New instance** (default) and **Start existing** (includes instance cloning) |
 | **Ranking** | Loads [`data/gpu-ranking.json`](data/gpu-ranking.json) on entry and aggregates live market stock, aligned FP16 / FP32 compute bars, hourly pay-as-you-go pricing (auto-selecting Member or List price), and strictly bookable idle counts |
 | **MCP** | Reserved tab (coming soon) |

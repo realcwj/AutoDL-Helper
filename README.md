@@ -4,7 +4,7 @@
 多实例抢开机、按条件创建新实例、实例克隆、GPU 性能排行与实时库存监控。</p>
 
 <p align="center">
-  <a href="https://github.com/realcwj/AutoDL-Helper/releases/tag/latest"><img src="https://img.shields.io/badge/version-1.4.4-2563eb?style=flat-square" alt="version"></a>
+  <a href="https://github.com/realcwj/AutoDL-Helper/releases/tag/latest"><img src="https://img.shields.io/badge/version-1.5.0-2563eb?style=flat-square" alt="version"></a>
   <a href="https://github.com/realcwj/AutoDL-Helper/releases/tag/alpha"><img src="https://img.shields.io/badge/channel-alpha-d97706?style=flat-square" alt="alpha"></a>
   <a href="https://greasyfork.org/zh-CN/scripts/612945-autodl-%E5%8A%A9%E6%89%8B"><img src="https://img.shields.io/badge/Tampermonkey-userscript-334155?style=flat-square" alt="Tampermonkey"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MITNC--1.1-475569?style=flat-square" alt="MITNC-1.1 license"></a>
@@ -53,7 +53,7 @@
       </picture>
       <br />
       <b>我的任务</b><br />
-      任务默认待启动，支持连续运行 1–99 次、暂停、再次运行、删除以及超时后的只读核对。
+      任务默认待启动，支持连续运行 1–99 次、暂停、再次运行、编辑、删除以及超时后的只读核对。
     </td>
   </tr>
   <tr>
@@ -115,7 +115,7 @@
 | 页签 | 说明 |
 | :--- | :--- |
 | **个人信息** | 展示可用/冻结/代金券余额、优惠券、基本信息、炼丹会员与实名/学生/企业认证及配额（空项留空对齐）；未登录时提供登录引导 |
-| **我的任务** | 分类规格卡片与短 ID 标识；支持**运行**（下拉可调 1–99 次，默认 `2` 次）、**暂停**、**再次运行**、**删除**，结果不确定时只读核对避免重复下单 |
+| **我的任务** | 分类规格卡片与短 ID 标识；支持**运行**（下拉可调 1–99 次，默认 `2` 次）、**暂停**、**再次运行**、**编辑**、**删除**，结果不确定时只读核对避免重复下单 |
 | **创建任务** | 内置**创建新实例**（默认）与**已有实例开机**（含克隆）两个模式 |
 | **性能排行** | 每次进入读取 [`data/gpu-ranking.json`](data/gpu-ranking.json) 并聚合实时市场数据；展示对齐的 FP16 / FP32 双算力条、按量小时价（随会员身份默认切换会员价/原价）与严格可租空闲卡 |
 | **MCP** | 预留页签（待开发） |
