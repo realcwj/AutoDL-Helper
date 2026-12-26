@@ -379,6 +379,20 @@
     .new-submit-card input{flex:1;min-width:0;padding:7px 13px;border-radius:12px;font-size:13px}
     .new-submit-meta{font-size:11.5px;color:var(--fg-subtle);white-space:nowrap;flex:none}
     .new-submit-card button{flex:none;padding:8px 22px;font-size:13px;white-space:nowrap}
+    .new-submit-card button.btn-cancel-edit{padding:8px 15px}
+    .new-submit-card button[hidden]{display:none}
+    .edit-task-banner{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 10px;padding:10px 14px;border-radius:16px;background:var(--accent-blue-bg);border:1px solid var(--accent-blue-border);color:var(--accent-blue);flex-wrap:wrap}
+    .edit-task-banner[hidden]{display:none}
+    .edit-banner-info{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1 1 260px}
+    .edit-banner-head{display:flex;align-items:center;gap:7px;flex-wrap:wrap;font-size:12.5px}
+    .edit-banner-title{font-weight:650;color:var(--fg-strong);overflow-wrap:anywhere}
+    .edit-banner-hint{font-size:11.5px;color:var(--fg-muted);line-height:1.4}
+    .edit-task-banner button{padding:5px 12px;font-size:12px;flex:none}
+    .edit-other-flow{display:flex;flex-direction:column;gap:10px}
+    .edit-other-flow .section{margin:0}
+    .edit-readonly-box{display:flex;flex-direction:column;gap:3px;padding:9px 12px;border-radius:13px;background:var(--well);border:1px solid var(--well-border);margin:8px 0}
+    .edit-warn-note{margin:8px 0 0;padding:7px 10px;border-radius:12px;background:var(--accent-amber-bg);border:1px solid var(--accent-amber-border);color:var(--accent-amber);font-size:11.5px;line-height:1.45}
+    .edit-warn-note[hidden]{display:none}
     .instance-option{background:var(--well);border:1px solid var(--well-border);border-radius:14px;padding:10px 12px;gap:10px;transition:background .18s ease,border-color .18s ease}
     .instance-option:hover{background:var(--btn-bg-hover);border-color:var(--btn-border-hover)}
     .instance-option:has(input:checked){background:var(--chip-sel-bg);border-color:var(--chip-sel-border)}

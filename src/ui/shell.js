@@ -183,6 +183,10 @@
       b.classList.toggle('selected', selected);
       b.setAttribute('aria-selected', String(selected));
     }
+    if (isEditingTask()) return;
+    createBar.hidden = false;
+    editBannerHost.hidden = true;
+    editOtherView.hidden = true;
     createSubViews.existing.hidden = createMode !== 'existing';
     createSubViews.new.hidden = createMode !== 'new';
     newLead.hidden = createMode !== 'new';
@@ -196,14 +200,28 @@
   let activeTab = 'profile';
   function show(name) {
     if (name === 'existing' || name === 'new') {
+      if (isEditingTask()) cancelEditTask({ returnToTasks: false });
       setCreateMode(name, false);
       name = 'create';
     }
     activeTab = name;
     for (const key of tabNames) views[key].hidden = key !== name;
-    createSubViews.existing.hidden = createMode !== 'existing';
-    createSubViews.new.hidden = createMode !== 'new';
-    newLead.hidden = createMode !== 'new';
+    const editingKind = getEditingTaskKind();
+    if (editingKind) {
+      createBar.hidden = true;
+      editBannerHost.hidden = false;
+      createSubViews.existing.hidden = true;
+      createSubViews.new.hidden = editingKind !== 'new';
+      editOtherView.hidden = editingKind === 'new';
+      newLead.hidden = true;
+    } else {
+      createBar.hidden = false;
+      editBannerHost.hidden = true;
+      editOtherView.hidden = true;
+      createSubViews.existing.hidden = createMode !== 'existing';
+      createSubViews.new.hidden = createMode !== 'new';
+      newLead.hidden = createMode !== 'new';
+    }
     const idx = tabNames.indexOf(name);
     if (idx >= 0) tabsThumb.style.transform = `translateX(${idx * 100}%)`;
     for (const b of tabs.querySelectorAll('button')) {
@@ -227,7 +245,7 @@
       stopRankingPolling();
       renderTasks();
     }
-    if (name === 'create') {
+    if (name === 'create' && !editingKind) {
       if (createMode === 'existing') autoLoad('instances', loadInstances, 0);
       if (createMode === 'new' && !regionsLoaded) autoLoad('regions', loadRegions, 0);
     }
@@ -236,9 +254,14 @@
     const b = iconButton(key, icon, () => show(name), '', true, 14); b.dataset.name = name; b.setAttribute('role', 'tab'); tabs.append(b);
     views[name] = el('div', { hidden: name !== 'profile' });
   }
-  views.create.append(el('div', { class: 'create-bar' }, createSwitch, newLead), createSubViews.new, createSubViews.existing);
+  const createBar = el('div', { class: 'create-bar' }, createSwitch, newLead);
+  const editBannerHost = el('div', { class: 'edit-task-banner', hidden: true });
+  const editOtherView = el('div', { hidden: true });
+  views.create.append(createBar, editBannerHost, createSubViews.new, createSubViews.existing, editOtherView);
   views.existing = createSubViews.existing;
   views.new = createSubViews.new;
+  let startEditTask = () => {}, cancelEditTask = () => {}, syncEditTaskState = () => {}, getEditingTaskKind = () => '';
+  const isEditingTask = () => Boolean(getEditingTaskKind());
   setCreateMode('new', false);
   let focusVersionSection = () => {};
   let runUpdateCheck = () => Promise.resolve();

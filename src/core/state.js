@@ -7,6 +7,21 @@
   // 只有确认未受理的前置校验错误，才允许清除创建意图并再次下单。
   const rejectedCodes = new Set(['AuthorizeFailed', 'AccountChanged', 'TORecharge', 'TORealName', 'MachineGpuNumUpdateFailed']);
   const canRemoveTask = t => !!t && !active(t) && !t.intent;
+  const canEditTask = t => !!t && !active(t) && !t.intent;
+  const canonicalJson = val => {
+    const norm = v => {
+      if (Array.isArray(v)) return v.map(norm);
+      if (v && typeof v === 'object') {
+        const out = {};
+        for (const k of Object.keys(v).sort()) {
+          if (v[k] !== undefined) out[k] = norm(v[k]);
+        }
+        return out;
+      }
+      return v;
+    };
+    return JSON.stringify(norm(val));
+  };
   function autoTaskName(gpus = [], gpuCount = 1, regions = []) {
     const gpuNames = gpus.map(g => (typeof g === 'string' ? g : g?.name)).filter(Boolean);
     const regNames = regions.map(r => (typeof r === 'string' ? r : r?.name)).filter(Boolean);
@@ -66,4 +81,53 @@
     if (!canRemoveTask(task)) throw new Error(tr('errCannotRemove'));
     state.tasks = state.tasks.filter(t => t.id !== id);
     state.events = state.events.filter(e => (e.taskId || e.id) !== id);
+  }
+  function updateTask(state, id, patch = {}, now = Date.now()) {
+    const task = state.tasks.find(t => t.id === id);
+    if (!task) throw new Error(tr('errTaskNotFound'));
+    if (!canEditTask(task)) throw new Error(tr(active(task) ? 'errEditRunning' : 'errEditIntent'));
+    const nextName = typeof patch.name === 'string' ? patch.name.trim() : task.name;
+    if (!nextName) throw new Error(tr('errValidateTaskName'));
+    const nameChanged = nextName !== task.name;
+    let specChanged = false;
+    if (task.kind === 'new') {
+      if (!patch.config || typeof patch.config !== 'object') throw new Error(tr('errValidateRequired'));
+      const nextConfig = clone(patch.config);
+      validateNew(nextConfig);
+      specChanged = canonicalJson(task.config) !== canonicalJson(nextConfig);
+      if (specChanged) {
+        task.config = nextConfig;
+        delete task.quote;
+      }
+    } else if (task.kind === 'clone') {
+      if (patch.targetFilters === null) {
+        specChanged = task.targetFilters != null;
+        if (specChanged) {
+          task.targetFilters = null;
+          delete task.quote;
+        }
+      } else if (patch.targetFilters !== undefined) {
+        const f = patch.targetFilters;
+        const clean = {
+          gpus: [...(Array.isArray(f.gpus) ? f.gpus : [])],
+          gpuCount: Number(f.gpuCount),
+          driver: { mode: f.driver?.mode, value: String(f.driver?.value || '') },
+          minExpandGb: Number(f.minExpandGb),
+          expandGb: Number(f.expandGb),
+          minMemoryGb: Number(f.minMemoryGb || 0)
+        };
+        validateNew({ ...clean, regions: [{ id: 'src', name: 'src', signs: ['src'] }], image: { uuid: 'source-instance' } });
+        specChanged = canonicalJson(task.targetFilters || null) !== canonicalJson(clean);
+        if (specChanged) {
+          task.targetFilters = clean;
+          delete task.quote;
+        }
+      }
+    }
+    task.name = nextName;
+    task.updatedAt = now;
+    if (specChanged) {
+      task.message = tr(task.status === 'success' ? 'msgEditedAfterSuccess' : 'msgEditedReady');
+    }
+    return { id: task.id, name: task.name, kind: task.kind, specChanged, nameChanged };
   }

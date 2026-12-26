@@ -8,7 +8,7 @@ const distMod = { exports: {} };
 new Function('module', 'exports', distCode)(distMod, distMod.exports);
 const { Api, ApiError, Engine, fresh, compareVersion, sortMachines, createPayload, groupRegions,
   flattenImages, regionalGpuOptions, availableDrivers, instanceDisplay, cloneSourceConfig, clonePayload, cloneDataReady, applyCloneFilters,
-  isGpuRunning, validateNew, canRemoveTask, removeTask, priceRange, matchesPrice,
+  isGpuRunning, validateNew, canRemoveTask, canEditTask, removeTask, updateTask, priceRange, matchesPrice,
   I18N, DEFAULT_SETTINGS, detectBrowserLang, resolveLang, setLang, tr,
   autoTaskName, startTask, pauseTask,
   normalizeSettings, buildExportData, applyImportedConfig, resetConfigState,
@@ -1257,4 +1257,77 @@ test('审计回归：事件唯一 ID、明确拒绝清冷却、健康状态一�
   assert.equal(logPkg.scriptVersion, SCRIPT_VERSION);
   assert.equal(logPkg.channel, CHANNEL);
   assert.ok('buildSha' in logPkg);
+});
+
+test('canEditTask and updateTask protect invariants and update new, clone, and existing tasks', () => {
+  setLang('zh');
+  const s = fresh();
+  const baseCfg = config();
+  s.tasks.push(
+    { ...newTask('n1'), status: 'idle', createdAt: 10, quote: { gpuHourlyMilli: 2000, diskDailyMilli: 500 } },
+    { ...newTask('n-active'), status: 'active' },
+    { ...newTask('n-intent'), status: 'idle', intent: { at: 99 } },
+    { ...newTask('n-done'), status: 'success', instanceUuid: 'inst-old', simulated: false, quote: { gpuHourlyMilli: 1800, diskDailyMilli: 300 } },
+    { id: 'cl1', name: 'clone-1', kind: 'clone', sourceUuid: 'src-1', marker: 'ADLH-cl1', account: 'account', status: 'idle',
+      targetFilters: { gpus: ['RTX 4090'], gpuCount: 1, driver: { mode: 'any', value: '' }, minExpandGb: 0, expandGb: 0, minMemoryGb: 0 },
+      quote: { gpuHourlyMilli: 1900, diskDailyMilli: 400 } },
+    { ...existing('ex1', 'uuid-ex'), status: 'idle' }
+  );
+
+  // Guard checks
+  assert.equal(canEditTask(null), false);
+  assert.equal(canEditTask(s.tasks.find(t => t.id === 'n1')), true);
+  assert.equal(canEditTask(s.tasks.find(t => t.id === 'n-active')), false);
+  assert.equal(canEditTask(s.tasks.find(t => t.id === 'n-intent')), false);
+  assert.equal(canEditTask(s.tasks.find(t => t.id === 'n-done')), true);
+  assert.throws(() => updateTask(s, 'missing', { name: 'x' }), /不存在/);
+  assert.throws(() => updateTask(s, 'n-active', { name: 'x', config: baseCfg }), /暂停/);
+  assert.throws(() => updateTask(s, 'n-intent', { name: 'x', config: baseCfg }), /核对/);
+  assert.throws(() => updateTask(s, 'n1', { name: '   ', config: baseCfg }), /不能为空/);
+
+  // Name-only edit on new task (with reordered keys) keeps quote and reports specChanged=false
+  const reorderedCfg = { image: baseCfg.image, driver: { value: '550', mode: 'minimum' }, expandGb: 100, minExpandGb: 500, gpuCount: 2, regions: baseCfg.regions, gpus: baseCfg.gpus };
+  const rNameOnly = updateTask(s, 'n1', { name: 'renamed-new', config: reorderedCfg }, 200);
+  assert.deepEqual(rNameOnly, { id: 'n1', name: 'renamed-new', kind: 'new', specChanged: false, nameChanged: true });
+  assert.equal(s.tasks[0].marker, 'ADLH-n1');
+  assert.equal(s.tasks[0].createdAt, 10);
+  assert.equal(s.tasks[0].updatedAt, 200);
+  assert.ok(s.tasks[0].quote);
+
+  // Config edit clears stale quote and validates
+  assert.throws(() => updateTask(s, 'n1', { name: 'bad', config: { ...baseCfg, gpuCount: 0 } }), /正整数/);
+  const rCfg = updateTask(s, 'n1', { name: 'updated-new', config: { ...baseCfg, gpuCount: 4 } }, 300);
+  assert.equal(rCfg.specChanged, true);
+  assert.equal(s.tasks[0].config.gpuCount, 4);
+  assert.equal(s.tasks[0].quote, undefined);
+  assert.equal(s.tasks[0].message, tr('msgEditedReady'));
+
+  // Completed new task preserves status and instanceUuid so startTask still warns before creating another instance
+  const doneTask = s.tasks.find(t => t.id === 'n-done');
+  updateTask(s, 'n-done', { name: 'done-edited', config: { ...baseCfg, expandGb: 200 } }, 400);
+  assert.equal(doneTask.status, 'success');
+  assert.equal(doneTask.instanceUuid, 'inst-old');
+  assert.equal(doneTask.quote, undefined);
+  assert.equal(doneTask.message, tr('msgEditedAfterSuccess'));
+
+  // Clone task edit: update custom filters then switch back to keep-source (null)
+  const cloneTask = s.tasks.find(t => t.id === 'cl1');
+  const rClone = updateTask(s, 'cl1', {
+    name: 'clone-updated',
+    targetFilters: { gpus: ['RTX 4090D'], gpuCount: 2, driver: { mode: 'minimum', value: '550' }, minExpandGb: 50, expandGb: 20, minMemoryGb: 48 }
+  }, 500);
+  assert.equal(rClone.specChanged, true);
+  assert.equal(cloneTask.quote, undefined);
+  assert.deepEqual(cloneTask.targetFilters.gpus, ['RTX 4090D']);
+  assert.equal(cloneTask.targetFilters.minMemoryGb, 48);
+  assert.throws(() => updateTask(s, 'cl1', { name: 'clone-bad', targetFilters: { gpus: [], gpuCount: 1, driver: { mode: 'any', value: '' }, minExpandGb: 0, expandGb: 0, minMemoryGb: 0 } }));
+  const rCloneKeep = updateTask(s, 'cl1', { name: 'clone-keep', targetFilters: null }, 600);
+  assert.equal(rCloneKeep.specChanged, true);
+  assert.equal(cloneTask.targetFilters, null);
+
+  // Existing task rename preserves instanceUuid
+  const exTask = s.tasks.find(t => t.id === 'ex1');
+  const rEx = updateTask(s, 'ex1', { name: 'ex-renamed' }, 700);
+  assert.deepEqual(rEx, { id: 'ex1', name: 'ex-renamed', kind: 'existing', specChanged: false, nameChanged: true });
+  assert.equal(exTask.instanceUuid, 'uuid-ex');
 });

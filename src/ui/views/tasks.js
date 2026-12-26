@@ -20,6 +20,7 @@
   let taskStatusSnapshot = null;
   function renderTasks() {
     const s = read(), account = session().account;
+    syncEditTaskState(s);
     const current = s.tasks.filter(t => t.account === account);
     const count = current.filter(active).length;
     const successCount = current.filter(t => t.status === 'success').length;
@@ -157,6 +158,14 @@
         if (t.intent) splitWrap.title = tr('errCannotRestartIntent');
         btns.append(splitWrap);
       }
+      const editBtn = iconButton(tr('btnEditTask'), 'pencilSquare', safeAction(async () => {
+        closeRunMenus();
+        await startEditTask(t);
+      }), '', false, 12);
+      editBtn.disabled = !canEditTask(t);
+      if (active(t)) editBtn.title = tr('errEditRunning');
+      else if (t.intent) editBtn.title = tr('errEditIntent');
+      btns.append(editBtn);
       const remove = iconButton(tr('btnRemoveTask'), 'trash3', safeAction(async () => {
         await update(st => {
           removeTask(st, t.id);

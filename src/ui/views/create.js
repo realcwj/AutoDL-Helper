@@ -189,6 +189,12 @@
       }));
     }
     return { node: el('div', {}, titleNode, available, ordered), get: () => clone(selected),
+      getOptions: () => clone(options),
+      setState(list, nextSelected = []) {
+        options = Array.isArray(list) ? clone(list) : [];
+        selected.splice(0, selected.length, ...(Array.isArray(nextSelected) ? clone(nextSelected) : []));
+        render();
+      },
       setOptions(list) {
         const prevKey = selected.map(x => x.id).join('\0');
         options = list;
@@ -264,23 +270,33 @@
       el('option', { value: '0' }, anyLabel),
       ...values.map(v => el('option', { value: String(v) }, formatFn(v)))
     );
-    if (prev && prev !== '0' && values.some(v => String(v) === prev)) sel.value = prev;
-    else sel.value = '0';
+    const prevNum = Number(prev);
+    const matched = prev && prev !== '0' ? values.find(v => String(v) === prev || (Number.isFinite(prevNum) && Number(v) === prevNum)) : undefined;
+    sel.value = matched !== undefined ? String(matched) : '0';
+  };
+  let editPreservedNew = null;
+  const mergeNumOpt = (list, rawVal) => {
+    const n = Number(rawVal);
+    if (!Number.isFinite(n) || n <= 0) return list;
+    return list.some(v => Number(v) === n) ? list : [...list, n].sort((a, b) => a - b);
   };
   syncCreateSpecOptions = () => {
     const priceMode = currentCreatePriceMode();
     const countVal = Math.max(1, Number(gpuCount.value) || 1);
     const opts = extractSpecOptions(specHostRows, { gpuCount: countVal, priceMode });
     const prevCount = String(countVal);
-    const counts = opts.gpuCounts.length ? opts.gpuCounts : [1];
+    const counts = mergeNumOpt(opts.gpuCounts.length ? opts.gpuCounts : [1], editPreservedNew?.gpuCount);
     gpuCount.replaceChildren(...counts.map(n => el('option', { value: String(n) }, tr('optGpuCountUnit', { n }))));
     gpuCount.value = counts.some(n => String(n) === prevCount) ? prevCount : String(counts[0]);
     const finalCount = Number(gpuCount.value) || 1;
     const finalOpts = finalCount === countVal ? opts : extractSpecOptions(specHostRows, { gpuCount: finalCount, priceMode });
-    fillSelectOptions(minMemory, finalOpts.memTotalsGb, v => tr('optMinMemGb', { n: v }));
-    fillSelectOptions(minCpu, finalOpts.cpuTotals, v => tr('optMinCpuCore', { n: v }));
-    fillSelectOptions(minCpuPerGpu, finalOpts.cpuPerGpu, v => tr('optMinCpuCore', { n: v }));
-    const priceValues = finalOpts.priceMillis.map(m => m / 1000);
+    fillSelectOptions(minMemory, mergeNumOpt(finalOpts.memTotalsGb, editPreservedNew?.minMemoryGb), v => tr('optMinMemGb', { n: v }));
+    fillSelectOptions(minCpu, mergeNumOpt(finalOpts.cpuTotals, editPreservedNew?.minCpuCores), v => tr('optMinCpuCore', { n: v }));
+    fillSelectOptions(minCpuPerGpu, mergeNumOpt(finalOpts.cpuPerGpu, editPreservedNew?.minCpuPerGpu), v => tr('optMinCpuCore', { n: v }));
+    let priceMillis = [...finalOpts.priceMillis];
+    if (editPreservedNew?.minGpuPriceYuan > 0) priceMillis = mergeNumOpt(priceMillis, Math.round(editPreservedNew.minGpuPriceYuan * 1000));
+    if (editPreservedNew?.maxGpuPriceYuan > 0) priceMillis = mergeNumOpt(priceMillis, Math.round(editPreservedNew.maxGpuPriceYuan * 1000));
+    const priceValues = priceMillis.map(m => m / 1000);
     fillSelectOptions(minGpuPrice, priceValues, v => formatPriceMilliOpt(Math.round(v * 1000)));
     fillSelectOptions(maxGpuPrice, priceValues, v => formatPriceMilliOpt(Math.round(v * 1000)));
     if (specLoaded && finalOpts.maxExpandGb > 0) {
@@ -356,7 +372,10 @@
       specLoading = false;
       const prevMin = driverValue.value;
       const prevExact = new Set(exactVersions);
-      driverVersions = availableDrivers(filteredRows);
+      const mergedDrivers = new Set(availableDrivers(filteredRows));
+      if (editPreservedNew?.driverMode === 'minimum' && editPreservedNew.driverValue) mergedDrivers.add(editPreservedNew.driverValue);
+      if (editPreservedNew?.driverMode === 'exact') for (const v of editPreservedNew.exactVersions || []) mergedDrivers.add(v);
+      driverVersions = [...mergedDrivers].sort((a, b) => compareVersion(b, a) ?? String(b).localeCompare(String(a)));
       exactVersions.clear();
       for (const v of driverVersions) if (prevExact.has(v)) exactVersions.add(v);
       driverPlaceholderKey = driverVersions.length ? 'optPickMinDriver' : 'optNoDrivers';
@@ -422,6 +441,10 @@
       return b;
     }));
   }
+  let editFallbackImage = null;
+  const editRegionWarn = el('div', { class: 'edit-warn-note', hidden: true }); bindText(editRegionWarn, 'editMissingRegionWarn');
+  const editGpuWarn = el('div', { class: 'edit-warn-note', hidden: true }); bindText(editGpuWarn, 'editMissingGpuWarn');
+  const editImageWarn = el('div', { class: 'edit-warn-note', hidden: true }); bindText(editImageWarn, 'editMissingImageWarn');
   function renderImageCascade() {
     renderImageSourcePills();
     const isBase = currentImageType === 'base';
@@ -430,9 +453,11 @@
     if (!isBase) {
       const privList = images.filter(i => i.type === 'private');
       const picked = privList.find(i => i.uuid === selectedImageUuid) || null;
-      selectedImageUuid = picked ? picked.uuid : '';
-      imagePathPill.hidden = !picked;
-      imagePathPill.textContent = picked ? `${tr('imgSelectedPath')}：${picked.name}` : '';
+      const keepFallback = !picked && editFallbackImage && editFallbackImage.type === 'private' && selectedImageUuid === editFallbackImage.uuid;
+      selectedImageUuid = picked ? picked.uuid : (keepFallback ? editFallbackImage.uuid : '');
+      imagePathPill.hidden = !(picked || keepFallback);
+      imagePathPill.textContent = picked ? `${tr('imgSelectedPath')}：${picked.name}` : (keepFallback ? `${tr('imgSelectedPath')}：${editFallbackImage.name}` : '');
+      editImageWarn.hidden = !keepFallback;
       if (!privList.length) {
         imagePrivPicks.replaceChildren(el('div', { class: 'muted' }, tr(imagePlaceholderKey)));
       } else {
@@ -444,6 +469,7 @@
             'aria-pressed': String(active),
             onclick: () => {
               selectedImageUuid = active ? '' : img.uuid;
+              editImageWarn.hidden = true;
               renderImageCascade();
               refreshNewForm();
             }
@@ -453,14 +479,19 @@
       return;
     }
     if (!imageTree.length) {
+      const keepFallback = editFallbackImage && editFallbackImage.type === 'base' && selectedImageUuid === editFallbackImage.uuid;
       imageCascadeWrap.replaceChildren(el('div', { class: 'muted' }, tr(imagePlaceholderKey)));
-      imagePathPill.hidden = true;
+      imagePathPill.hidden = !keepFallback;
+      imagePathPill.textContent = keepFallback ? `${tr('imgSelectedPath')}：${editFallbackImage.name}` : '';
+      editImageWarn.hidden = !keepFallback;
       return;
     }
     const { levels, leaf } = imageCascadeLevels(imageTree, selectedImagePath);
-    selectedImageUuid = leaf ? leaf.uuid : '';
-    imagePathPill.hidden = !leaf;
-    imagePathPill.textContent = leaf ? `${tr('imgSelectedPath')}：${leaf.name}` : '';
+    const keepFallback = !leaf && editFallbackImage && editFallbackImage.type === 'base' && selectedImageUuid === editFallbackImage.uuid;
+    selectedImageUuid = leaf ? leaf.uuid : (keepFallback ? editFallbackImage.uuid : '');
+    imagePathPill.hidden = !(leaf || keepFallback);
+    imagePathPill.textContent = leaf ? `${tr('imgSelectedPath')}：${leaf.name}` : (keepFallback ? `${tr('imgSelectedPath')}：${editFallbackImage.name}` : '');
+    editImageWarn.hidden = !keepFallback;
     imageCascadeWrap.replaceChildren(...levels.map(lvl => {
       const lblText = imgLevelLabel(lvl.depth);
       const picks = el('div', { class: 'picks', role: 'group', 'aria-label': lblText }, ...lvl.options.map(opt => {
@@ -483,6 +514,8 @@
               }
             }
             selectedImagePath = nextPath;
+            selectedImageUuid = '';
+            editImageWarn.hidden = true;
             renderImageCascade();
             refreshNewForm();
           }
@@ -527,15 +560,16 @@
   }
   async function loadImages() {
     const gpus = gpuPicker.get(); if (!gpus.length) throw new Error(tr('errPickGpuFirst'));
-    const architectures = new Set(gpus.map(g => `${g.chip_corp}/${g.cpu_arch}`));
-    if (architectures.size !== 1) {
+    const knownArches = new Set(gpus.filter(g => g.chip_corp && g.cpu_arch).map(g => `${g.chip_corp}/${g.cpu_arch}`));
+    if (knownArches.size > 1) {
       resetImages('errMixedArch');
       refreshNewForm();
       throw new Error(tr('errMixedArch'));
     }
+    const archRef = gpus.find(g => g.chip_corp && g.cpu_arch) || gpus[0];
     const generation = ++imageQueryGeneration, type = currentImageType, arch = gpuArchKey(gpus), account = session().account;
     const prevUuid = selectedImageUuid;
-    const body = { chip_corp: [gpus[0].chip_corp], cpu_arch: [gpus[0].cpu_arch] };
+    const body = { chip_corp: [archRef.chip_corp], cpu_arch: [archRef.cpu_arch] };
     const data = await api.call(type === 'base' ? '/api/v1/image/all' : '/api/v1/image/private/get', body, account);
     if (generation !== imageQueryGeneration || type !== currentImageType || account !== session().account) return;
     if (!Array.isArray(data)) throw new Error(tr('errImageSchema'));
@@ -552,12 +586,17 @@
         const hit = images.find(i => i.uuid === prevUuid);
         selectedImagePath = hit.name.split(' / ');
         selectedImageUuid = prevUuid;
+      } else if (editFallbackImage && editFallbackImage.type === 'base' && prevUuid === editFallbackImage.uuid) {
+        selectedImagePath = check.levels.map(l => l.selected).filter(Boolean);
+        selectedImageUuid = editFallbackImage.uuid;
       } else {
         selectedImagePath = check.levels.map(l => l.selected).filter(Boolean);
         selectedImageUuid = '';
       }
     } else if (prevUuid && images.some(i => i.uuid === prevUuid)) {
       selectedImageUuid = prevUuid;
+    } else if (editFallbackImage && editFallbackImage.type === 'private' && prevUuid === editFallbackImage.uuid) {
+      selectedImageUuid = editFallbackImage.uuid;
     } else {
       selectedImageUuid = '';
     }
@@ -589,17 +628,46 @@
       el('div', { class: 'image-source-group' }, imgSourceLabel, imageSourcePicks),
       imagePathPill),
     imageCascadeWrap,
-    imagePrivWrap);
+    imagePrivWrap,
+    editImageWarn);
   renderImageCascade();
-  const startNewButton = iconButton('btnCreateNew', 'plusLg', safeAction(async () => {
-      const image = images.find(i => i.uuid === selectedImageUuid && i.type === currentImageType);
+  let editingTask = null, savedNewDraft = null, editSessionGen = 0;
+  const startNewBtnText = el('span');
+  const startNewBtnIconSlot = el('span', { class: 'btn-icon-slot', style: 'display:inline-flex;align-items:center' });
+  const syncStartNewButtonLabel = () => {
+    const isEdit = editingTask?.kind === 'new';
+    startNewBtnIconSlot.replaceChildren(biIcon(isEdit ? 'checkLg' : 'plusLg', 13));
+    startNewBtnText.textContent = tr(isEdit ? 'btnSaveTask' : 'btnCreateNew');
+  };
+  bindLang(syncStartNewButtonLabel);
+  const startNewButton = el('button', {
+    type: 'button',
+    class: 'btn-with-icon primary',
+    onclick: safeAction(async () => {
+      const matchedImage = images.find(i => i.uuid === selectedImageUuid && i.type === currentImageType);
+      const image = matchedImage || (editingTask?.kind === 'new' && editFallbackImage && selectedImageUuid === editFallbackImage.uuid && editFallbackImage.type === currentImageType ? clone(editFallbackImage) : undefined);
       const selectedGpus = gpuPicker.get();
-      if (image && selectedGpus.some(g => g.chip_corp !== image.chip_corp || g.cpu_arch !== image.cpu_arch)) throw new Error(tr('errArchChanged'));
+      if (image && selectedGpus.some(g => g.chip_corp && image.chip_corp && g.chip_corp !== image.chip_corp || g.cpu_arch && image.cpu_arch && g.cpu_arch !== image.cpu_arch)) throw new Error(tr('errArchChanged'));
       const c = { gpus: selectedGpus.map(g => g.name), regions: regionPicker.get(), gpuCount: Number(gpuCount.value),
         driver: { mode: driverMode.value, value: driverMode.value === 'minimum' ? driverValue.value : driverMode.value === 'exact' ? [...exactVersions].join(',') : '' }, minExpandGb: Number(minExpand.value), expandGb: Number(expand.value), minMemoryGb: Number(minMemory.value),
         minCpuCores: Number(minCpu.value), minCpuPerGpu: Number(minCpuPerGpu.value), minGpuPriceYuan: Number(minGpuPrice.value), maxGpuPriceYuan: Number(maxGpuPrice.value), image };
       validateNew(c);
       const account = session().account; if (!account) throw new Error(tr('errLoginFirst'));
+      if (editingTask?.kind === 'new') {
+        const targetId = editingTask.id;
+        if (editingTask.account !== account) throw new Error(tr('errAccountChanged'));
+        const autoName = autoTaskName(selectedGpus, c.gpuCount, c.regions);
+        const name = taskName.value.trim() || autoName || editingTask.name;
+        const out = await update(s => {
+          const res = updateTask(s, targetId, { name, config: c });
+          appendLog(s, Date.now(), tr('logTaskEdited', { name: res.name }), 'ok', 'task', { taskId: res.id, kind: 'new', specChanged: res.specChanged });
+          return res;
+        });
+        exitEditMode(true);
+        pushBubble(tr('bubbleTaskEdited', { name: out.name }), 'ok', { skipLog: true });
+        show('tasks');
+        return;
+      }
       const id = uid();
       const autoName = autoTaskName(selectedGpus, c.gpuCount, c.regions);
       const name = taskName.value.trim() || autoName;
@@ -613,7 +681,10 @@
       taskNameCustom = false;
       syncAutoTaskName();
       show('tasks');
-    }), 'primary', true, 13);
+    })
+  }, startNewBtnIconSlot, startNewBtnText);
+  const cancelNewEditBtn = button('btnCancelEdit', () => cancelEditTask({ returnToTasks: true }), 'btn-cancel-edit', true);
+  cancelNewEditBtn.hidden = true;
   const stepCard = (num, titleKey, rightNode, ...children) => {
     const titleSpan = el('span'); bindText(titleSpan, titleKey);
     return el('section', { class: 'section new-card' },
@@ -629,15 +700,15 @@
   };
   const regionHint = el('span', { class: 'muted' }); bindText(regionHint, 'pickerRegionTitle');
   const specTitle = el('span'); bindText(specTitle, 'secStep3');
-  const step1Card = stepCard(1, 'secStep1', regionHint, regionPicker.node);
-  const step2Wrap = makeRevealStep(stepCard(2, 'secStep2', gpuHint, gpuPicker.node));
+  const step1Card = stepCard(1, 'secStep1', regionHint, regionPicker.node, editRegionWarn);
+  const step2Wrap = makeRevealStep(stepCard(2, 'secStep2', gpuHint, gpuPicker.node, editGpuWarn));
   const step3Wrap = makeRevealStep(stepCard(3, 'secStep4', null, imageFields));
   const step4Card = el('section', { class: 'section new-card' },
     el('div', { class: 'new-step-head' },
       el('h3', { class: 'section-title' }, el('span', { class: 'step' }, '4'), specTitle)),
     filtersFields);
   const step4Wrap = makeRevealStep(step4Card);
-  const step5Wrap = makeRevealStep(el('section', { class: 'section new-submit-card' }, taskName, startNewButton));
+  const step5Wrap = makeRevealStep(el('section', { class: 'section new-submit-card' }, taskName, cancelNewEditBtn, startNewButton));
   const stepState = { s2: false, s3: false, s4: false };
   const setStepOpen = (wrap, open, shouldScroll = false) => {
     if (wrap.classList.contains('revealed') === open) return;
@@ -675,112 +746,593 @@
   refreshNewForm();
 
   // 克隆目标与新实例使用相同筛选结构；地区和镜像固定由源实例提供。
-  clonePanel.className = 'clone-filter-editor';
-  let cloneScopeKey = '', cloneScopeGeneration = 0, cloneDriverGeneration = 0, cloneRegions = [], cloneScopeReady = false;
-  let cloneRegionNames = '', cloneCommonCount = 1;
-  const cloneScopeHint = el('p', { class: 'muted' }); bindHint(cloneScopeHint, 'hintCloneSelectSource');
-  const cloneDriverHint = el('p', { class: 'muted' }); bindHint(cloneDriverHint, 'hintCloneDriverWait');
-  const cloneCount = input('number', 1, { min: 1, step: 1 });
-  const cloneMemory = input('number', 0, { min: 0, step: 'any' });
-  const cloneMinExpand = input('number', 0, { min: 0, step: 1 });
-  const cloneExpand = input('number', 0, { min: 0, step: 1 });
-  const cloneDriverMode = el('select', {}, driverModeOpt('any'), driverModeOpt('minimum'), driverModeOpt('exact'));
-  let cloneDriverPlaceholderKey = 'optSelectGpuAutoLoad';
-  const cloneDriverMinimum = el('select', {}, el('option', { value: '' }));
-  bindLang(() => { const opt = cloneDriverMinimum.querySelector('option[value=""]'); if (opt) opt.textContent = tr(cloneDriverPlaceholderKey); });
-  const cloneDriverExact = el('div', { class: 'driver-choices', hidden: true });
-  const cloneExactVersions = new Set();
-  const cloneMinimumField = label('lblCloneMinDriver', cloneDriverMinimum);
-  function updateCloneDriverMode() {
-    cloneMinimumField.hidden = cloneDriverMode.value !== 'minimum';
-    cloneDriverExact.hidden = cloneDriverMode.value !== 'exact';
-  }
-  cloneDriverMode.addEventListener('change', updateCloneDriverMode);
-  const cloneGpuPicker = orderedPicker('pickerCloneGpuTitle', () => {
-    cloneDriverGeneration++; cancelAuto('clone-drivers');
-    if (!cloneGpuPicker.get().length) {
-      cloneExactVersions.clear();
-      cloneDriverPlaceholderKey = 'optSelectGpuAutoLoad';
-      cloneDriverMinimum.replaceChildren(el('option', { value: '' }, tr(cloneDriverPlaceholderKey)));
-      cloneDriverExact.replaceChildren();
-      setHint(cloneDriverHint, 'hintCloneDriverWait');
-      return;
+  function createCloneFilterEditor(autoPrefix, getSources, isVisible) {
+    const wrap = el('div', { class: 'clone-filter-editor' });
+    let scopeKey = '', scopeGeneration = 0, driverGeneration = 0, regions = [], scopeReady = false;
+    let regionNames = '', commonCount = 1, preservedFilters = null;
+    const scopeHint = el('p', { class: 'muted' }); bindHint(scopeHint, 'hintCloneSelectSource');
+    const driverHint = el('p', { class: 'muted' }); bindHint(driverHint, 'hintCloneDriverWait');
+    const missingGpuWarn = el('div', { class: 'edit-warn-note', hidden: true }); bindText(missingGpuWarn, 'editMissingGpuWarn');
+    const countInput = input('number', 1, { min: 1, step: 1 });
+    const memoryInput = input('number', 0, { min: 0, step: 'any' });
+    const minExpandInput = input('number', 0, { min: 0, step: 1 });
+    const expandInput = input('number', 0, { min: 0, step: 1 });
+    const drvMode = el('select', {}, driverModeOpt('any'), driverModeOpt('minimum'), driverModeOpt('exact'));
+    let driverPlaceholderKey = 'optSelectGpuAutoLoad';
+    const drvMinimum = el('select', {}, el('option', { value: '' }));
+    bindLang(() => { const opt = drvMinimum.querySelector('option[value=""]'); if (opt) opt.textContent = tr(driverPlaceholderKey); });
+    const drvExact = el('div', { class: 'driver-choices', hidden: true });
+    const drvExactSet = new Set();
+    const minField = label('lblCloneMinDriver', drvMinimum);
+    const updateDrvMode = () => {
+      minField.hidden = drvMode.value !== 'minimum';
+      drvExact.hidden = drvMode.value !== 'exact';
+    };
+    drvMode.addEventListener('change', updateDrvMode);
+    const gpuPick = orderedPicker('pickerCloneGpuTitle', () => {
+      driverGeneration++; cancelAuto(`${autoPrefix}-drivers`);
+      if (!gpuPick.get().length) {
+        drvExactSet.clear();
+        driverPlaceholderKey = 'optSelectGpuAutoLoad';
+        drvMinimum.replaceChildren(el('option', { value: '' }, tr(driverPlaceholderKey)));
+        drvExact.replaceChildren();
+        setHint(driverHint, 'hintCloneDriverWait');
+        return;
+      }
+      setHint(driverHint, 'hintCloneDriverLoading');
+      autoLoad(`${autoPrefix}-drivers`, loadDrv);
+    });
+    bindLang(() => {
+      if (scopeReady && regionNames) {
+        setHint(scopeHint, 'hintCloneGpusLoaded', { regions: regionNames, extra: tr(commonCount > 1 ? 'hintCloneGpusMulti' : 'hintCloneGpusSingle') });
+      }
+    });
+    const renderExact = versions => {
+      drvExact.replaceChildren(...versions.map(v => el('label', { class: 'check' },
+        input('checkbox', '', { checked: drvExactSet.has(v), onchange: e => { if (e.target.checked) drvExactSet.add(v); else drvExactSet.delete(v); } }), v)));
+    };
+    async function loadDrv() {
+      const gpus = gpuPick.get().map(g => g.name); if (!gpus.length || !scopeReady) return;
+      const generation = ++driverGeneration, account = session().account;
+      const rows = await api.machines({ gpus, regions, gpuCount: 1 }, account, true);
+      if (generation !== driverGeneration || account !== session().account) return;
+      const prevMin = drvMinimum.value;
+      const prevExact = new Set(drvExactSet);
+      const merged = new Set(availableDrivers(rows.filter(r => gpus.includes(r.gpu_name) && regions.some(region => region.signs.includes(r.region_sign)))));
+      if (preservedFilters?.driver?.mode === 'minimum' && preservedFilters.driver.value) merged.add(preservedFilters.driver.value);
+      if (preservedFilters?.driver?.mode === 'exact') {
+        for (const v of String(preservedFilters.driver.value || '').split(/[,，\s]+/).filter(Boolean)) merged.add(v);
+      }
+      const versions = [...merged].sort((a, b) => compareVersion(b, a) ?? String(b).localeCompare(String(a)));
+      drvExactSet.clear();
+      for (const v of versions) if (prevExact.has(v)) drvExactSet.add(v);
+      driverPlaceholderKey = versions.length ? 'optPickMinDriver' : 'optNoDrivers';
+      drvMinimum.replaceChildren(el('option', { value: '' }, tr(driverPlaceholderKey)), ...versions.map(v => el('option', { value: v }, v)));
+      if (prevMin && versions.includes(prevMin)) drvMinimum.value = prevMin;
+      renderExact(versions);
+      if (versions.length) setHint(driverHint, 'hintCloneDriverLoaded', { count: versions.length });
+      else setHint(driverHint, 'hintCloneDriverEmpty');
     }
-    setHint(cloneDriverHint, 'hintCloneDriverLoading');
-    autoLoad('clone-drivers', loadCloneDrivers);
-  });
-  bindLang(() => {
-    if (cloneScopeReady && cloneRegionNames) {
-      setHint(cloneScopeHint, 'hintCloneGpusLoaded', { regions: cloneRegionNames, extra: tr(cloneCommonCount > 1 ? 'hintCloneGpusMulti' : 'hintCloneGpusSingle') });
+    async function loadGpus(seedFilters = null) {
+      const generation = scopeGeneration, account = session().account, sources = getSources();
+      if (!sources.length || !isVisible()) return false;
+      const regionData = await api.regions(account);
+      if (generation !== scopeGeneration || account !== session().account) return false;
+      const allRegions = groupRegions(Array.isArray(regionData) ? regionData : []);
+      const selected = sources.map(source => allRegions.find(r => r.signs.includes(source.region_sign)));
+      if (selected.some(r => !r)) throw new Error(tr('errCloneRegionUnknown'));
+      const uniqueRegions = [...new Map(selected.map(r => [r.id, r])).values()];
+      const [catalog, ...regional] = await Promise.all([api.call('/api/v1/machine/gpu_type', undefined, account),
+        ...uniqueRegions.map(r => api.call('/api/v1/machine/region/gpu_type', { region_sign_list: r.signs }, account))]);
+      if (generation !== scopeGeneration || account !== session().account) return false;
+      if (!Array.isArray(catalog) || !regional.every(Array.isArray)) throw new Error(tr('errInvalidResponse'));
+      const common = regional.map(rows => new Set(regionalGpuOptions(rows, catalog).map(g => g.id)));
+      regions = uniqueRegions; scopeReady = true;
+      commonCount = common.length;
+      regionNames = uniqueRegions.map(r => r.name).join(currentLang === 'zh' ? '、' : ', ');
+      const opts = catalog.filter(g => common.every(set => set.has(g.gpu_name))).map(g => ({ ...g, id: g.gpu_name, name: g.gpu_name }));
+      if (seedFilters && Array.isArray(seedFilters.gpus) && seedFilters.gpus.length) {
+        const optMap = new Map(opts.map(o => [o.id, o]));
+        const selectedGpus = [];
+        let missing = false;
+        for (const name of seedFilters.gpus) {
+          if (optMap.has(name)) selectedGpus.push(optMap.get(name));
+          else {
+            missing = true;
+            const fallback = { id: name, name, gpu_name: name };
+            opts.push(fallback);
+            optMap.set(name, fallback);
+            selectedGpus.push(fallback);
+          }
+        }
+        missingGpuWarn.hidden = !missing;
+        gpuPick.setState(opts, selectedGpus);
+        if (selectedGpus.length) {
+          setHint(driverHint, 'hintCloneDriverLoading');
+          await loadDrv();
+        }
+      } else {
+        missingGpuWarn.hidden = true;
+        gpuPick.setOptions(opts);
+      }
+      setHint(scopeHint, 'hintCloneGpusLoaded', { regions: regionNames, extra: tr(common.length > 1 ? 'hintCloneGpusMulti' : 'hintCloneGpusSingle') });
+      return true;
     }
-  });
-  async function loadCloneDrivers() {
-    const gpus = cloneGpuPicker.get().map(g => g.name); if (!gpus.length || !cloneScopeReady) return;
-    const generation = ++cloneDriverGeneration, account = session().account;
-    const rows = await api.machines({ gpus, regions: cloneRegions, gpuCount: 1 }, account, true);
-    if (generation !== cloneDriverGeneration || account !== session().account) return;
-    const prevMin = cloneDriverMinimum.value;
-    const prevExact = new Set(cloneExactVersions);
-    const versions = availableDrivers(rows.filter(r => gpus.includes(r.gpu_name) && cloneRegions.some(region => region.signs.includes(r.region_sign))));
-    cloneExactVersions.clear();
-    for (const v of versions) if (prevExact.has(v)) cloneExactVersions.add(v);
-    cloneDriverPlaceholderKey = versions.length ? 'optPickMinDriver' : 'optNoDrivers';
-    cloneDriverMinimum.replaceChildren(el('option', { value: '' }, tr(cloneDriverPlaceholderKey)), ...versions.map(v => el('option', { value: v }, v)));
-    if (prevMin && versions.includes(prevMin)) cloneDriverMinimum.value = prevMin;
-    cloneDriverExact.replaceChildren(...versions.map(v => el('label', { class: 'check' },
-      input('checkbox', '', { checked: cloneExactVersions.has(v), onchange: e => { if (e.target.checked) cloneExactVersions.add(v); else cloneExactVersions.delete(v); } }), v)));
-    if (versions.length) setHint(cloneDriverHint, 'hintCloneDriverLoaded', { count: versions.length });
-    else setHint(cloneDriverHint, 'hintCloneDriverEmpty');
-  }
-  function refreshCloneEditor() {
-    clonePanel.hidden = existingMode.value !== 'clone';
-    const rows = [...selectedInstances.values()];
-    const key = clonePanel.hidden ? '' : `${session().account}|${rows.map(r => `${r.uuid}:${r.region_sign}`).sort().join('|')}`;
-    if (key === cloneScopeKey) return;
-    cloneScopeKey = key; cloneScopeGeneration++; cloneScopeReady = false;
-    cancelAuto('clone-gpus');
-    if (clonePanel.hidden || !rows.length) {
-      cloneRegionNames = ''; cloneGpuPicker.setOptions([]); cloneRegions = [];
-      setHint(cloneScopeHint, 'hintCloneSelectSource');
-      return;
+    function applyFilterValues(filters) {
+      preservedFilters = filters ? clone(filters) : null;
+      const f = filters || {};
+      countInput.value = String(f.gpuCount || 1);
+      memoryInput.value = String(f.minMemoryGb || 0);
+      minExpandInput.value = String(f.minExpandGb || 0);
+      expandInput.value = String(f.expandGb || 0);
+      drvMode.value = f.driver?.mode || 'any';
+      drvExactSet.clear();
+      if (drvMode.value === 'minimum' && f.driver?.value) {
+        drvMinimum.replaceChildren(el('option', { value: '' }, tr(driverPlaceholderKey)), el('option', { value: f.driver.value }, f.driver.value));
+        drvMinimum.value = f.driver.value;
+      } else if (drvMode.value === 'exact' && f.driver?.value) {
+        const parts = String(f.driver.value).split(/[,，\s]+/).filter(Boolean);
+        for (const v of parts) drvExactSet.add(v);
+        renderExact(parts);
+      } else {
+        drvMinimum.replaceChildren(el('option', { value: '' }, tr(driverPlaceholderKey)));
+        drvMinimum.value = '';
+        drvExact.replaceChildren();
+      }
+      updateDrvMode();
     }
-    setHint(cloneScopeHint, 'hintCloneLoadingGpus');
-    autoLoad('clone-gpus', loadCloneGpus);
+    function refresh() {
+      const visible = isVisible();
+      wrap.hidden = !visible;
+      const rows = getSources();
+      const key = !visible ? '' : `${session().account}|${rows.map(r => `${r.uuid}:${r.region_sign}`).sort().join('|')}`;
+      if (key === scopeKey) return;
+      scopeKey = key; scopeGeneration++; scopeReady = false;
+      cancelAuto(`${autoPrefix}-gpus`);
+      if (!visible || !rows.length) {
+        regionNames = ''; gpuPick.setOptions([]); regions = []; missingGpuWarn.hidden = true;
+        setHint(scopeHint, 'hintCloneSelectSource');
+        return;
+      }
+      setHint(scopeHint, 'hintCloneLoadingGpus');
+      autoLoad(`${autoPrefix}-gpus`, () => loadGpus());
+    }
+    function readFilters() {
+      if (!scopeReady) throw new Error(tr('errCloneNotReady'));
+      const c = { gpus: gpuPick.get().map(g => g.name), gpuCount: Number(countInput.value),
+        driver: { mode: drvMode.value, value: drvMode.value === 'minimum' ? drvMinimum.value : drvMode.value === 'exact' ? [...drvExactSet].join(',') : '' },
+        minExpandGb: Number(minExpandInput.value), expandGb: Number(expandInput.value), minMemoryGb: Number(memoryInput.value) };
+      validateNew({ ...c, regions, image: { uuid: 'source-instance' } }); return c;
+    }
+    function resetScope() {
+      scopeKey = ''; scopeGeneration++; driverGeneration++; scopeReady = false;
+      regions = []; regionNames = ''; preservedFilters = null; missingGpuWarn.hidden = true;
+      cancelAuto(`${autoPrefix}-gpus`); cancelAuto(`${autoPrefix}-drivers`);
+      gpuPick.setState([], []);
+      applyFilterValues(null);
+      setHint(scopeHint, 'hintCloneSelectSource');
+      setHint(driverHint, 'hintCloneDriverWait');
+    }
+    const memHint = el('p', { class: 'muted' }); bindText(memHint, 'hintCloneMem');
+    const diskHint = el('p', { class: 'muted' }); bindText(diskHint, 'hintCloneDisk');
+    wrap.append(section(null, 'secCloneFilter', 'descCloneFilter',
+      scopeHint, gpuPick.node, missingGpuWarn,
+      el('div', { class: 'grid' }, label('lblCloneGpuCount', countInput), label('lblCloneMinMem', memoryInput)),
+      memHint, label('lblCloneDriverFilter', drvMode),
+      driverHint, minField, drvExact,
+      el('div', { class: 'grid' }, label('lblCloneMinExpand', minExpandInput), label('lblCloneExpand', expandInput)),
+      diskHint));
+    updateDrvMode();
+    return { node: wrap, refresh, loadGpus, applyFilterValues, readFilters, resetScope, isReady: () => scopeReady };
   }
-  async function loadCloneGpus() {
-    const generation = cloneScopeGeneration, account = session().account, sources = [...selectedInstances.values()];
-    if (!sources.length || clonePanel.hidden) return;
-    const regionData = await api.regions(account);
-    if (generation !== cloneScopeGeneration || account !== session().account) return;
-    const regions = groupRegions(Array.isArray(regionData) ? regionData : []);
-    const selected = sources.map(source => regions.find(r => r.signs.includes(source.region_sign)));
-    if (selected.some(r => !r)) throw new Error(tr('errCloneRegionUnknown'));
-    const uniqueRegions = [...new Map(selected.map(r => [r.id, r])).values()];
-    const [catalog, ...regional] = await Promise.all([api.call('/api/v1/machine/gpu_type', undefined, account),
-      ...uniqueRegions.map(r => api.call('/api/v1/machine/region/gpu_type', { region_sign_list: r.signs }, account))]);
-    if (generation !== cloneScopeGeneration || account !== session().account) return;
-    if (!Array.isArray(catalog) || !regional.every(Array.isArray)) throw new Error(tr('errInvalidResponse'));
-    const common = regional.map(rows => new Set(regionalGpuOptions(rows, catalog).map(g => g.id)));
-    cloneRegions = uniqueRegions; cloneScopeReady = true;
-    cloneCommonCount = common.length;
-    cloneRegionNames = uniqueRegions.map(r => r.name).join(currentLang === 'zh' ? '、' : ', ');
-    cloneGpuPicker.setOptions(catalog.filter(g => common.every(set => set.has(g.gpu_name))).map(g => ({ ...g, id: g.gpu_name, name: g.gpu_name })));
-    setHint(cloneScopeHint, 'hintCloneGpusLoaded', { regions: cloneRegionNames, extra: tr(common.length > 1 ? 'hintCloneGpusMulti' : 'hintCloneGpusSingle') });
+  const primaryCloneEditor = createCloneFilterEditor('clone', () => [...selectedInstances.values()], () => existingMode.value === 'clone');
+  clonePanel.replaceWith(primaryCloneEditor.node);
+  function refreshCloneEditor() { primaryCloneEditor.refresh(); }
+  function readCloneFilters() { return primaryCloneEditor.readFilters(); }
+
+  // 任务编辑模式（复用创建新实例表单，克隆与开机任务使用专用编辑视图）。
+  const editOtherName = input('text', '');
+  bindLang(() => { editOtherName.placeholder = tr('phTaskName'); });
+  const editOtherUuid = el('div', { class: 'spec-val mono' });
+  const editOtherSub = el('div', { class: 'spec-sub' });
+  const editCloneModePicks = el('div', { class: 'picks', role: 'radiogroup' });
+  const editCloneNotice = el('div', { class: 'edit-warn-note', hidden: true });
+  let editCloneUseCustom = false, editCloneSourceList = [], editCloneSourceLoaded = false;
+  const editCloneFilterEditor = createCloneFilterEditor('edit-clone', () => editCloneSourceList, () => editingTask?.kind === 'clone' && editCloneUseCustom);
+  const editOtherTitle = el('span');
+  const editOtherDesc = el('p', { class: 'muted' });
+  const editOtherUuidLabel = el('span', { class: 'field-label' });
+  const editCloneModeRow = el('div', { hidden: true }, editCloneModePicks);
+  const editCloneSectionWrap = el('div', { hidden: true }, editCloneNotice, editCloneFilterEditor.node);
+  const editOtherSec = el('section', { class: 'section' },
+    el('h3', { class: 'section-title' }, biIcon('pencilSquare', 14), editOtherTitle),
+    editOtherDesc,
+    label('lblTaskName', editOtherName),
+    el('div', { class: 'edit-readonly-box' }, editOtherUuidLabel, editOtherUuid, editOtherSub),
+    editCloneModeRow,
+    editCloneSectionWrap);
+  const renderEditCloneModePills = () => {
+    editCloneModePicks.replaceChildren(...[[false, 'editCloneKeepOpt'], [true, 'editCloneCustomOpt']].map(([custom, key]) => {
+      const selected = editCloneUseCustom === custom;
+      return el('button', {
+        type: 'button',
+        role: 'radio',
+        'aria-checked': String(selected),
+        class: selected ? 'selected' : '',
+        onclick: () => {
+          editCloneUseCustom = custom;
+          renderEditCloneModePills();
+          editCloneFilterEditor.node.hidden = !(editingTask?.kind === 'clone' && editCloneUseCustom);
+          if (custom && editingTask?.kind === 'clone' && editCloneSourceList.length && !editCloneFilterEditor.isReady()) {
+            void editCloneFilterEditor.loadGpus(editingTask.targetFilters || null).catch(err => notice(err.message, 'error'));
+          }
+        }
+      }, tr(key));
+    }));
+  };
+  const syncEditOtherLang = () => {
+    if (!editingTask || editingTask.kind === 'new') return;
+    const isClone = editingTask.kind === 'clone';
+    editOtherTitle.textContent = tr(isClone ? 'editCloneSecTitle' : 'editExistingSecTitle');
+    editOtherDesc.textContent = tr(isClone ? 'editCloneDesc' : 'editExistingDesc');
+    editOtherUuidLabel.textContent = tr(isClone ? 'specCloneSrc' : 'specTargetInst');
+    editOtherSub.textContent = tr(isClone ? 'specCloneHint' : 'specExistingHint');
+    editCloneModePicks.setAttribute('aria-label', tr('specCloneTarget'));
+    renderEditCloneModePills();
+  };
+  bindLang(syncEditOtherLang);
+  const editOtherCancelBtn = button('btnCancelEdit', () => cancelEditTask({ returnToTasks: true }), 'btn-cancel-edit', true);
+  const editOtherSaveBtn = iconButton('btnSaveTask', 'checkLg', safeAction(async () => {
+    if (!editingTask || editingTask.kind === 'new') return;
+    const account = session().account;
+    if (!account) throw new Error(tr('errLoginFirst'));
+    if (editingTask.account !== account) throw new Error(tr('errAccountChanged'));
+    const nextName = editOtherName.value.trim();
+    if (!nextName) throw new Error(tr('errValidateTaskName'));
+    const patch = { name: nextName };
+    if (editingTask.kind === 'clone') {
+      if (!editCloneUseCustom) patch.targetFilters = null;
+      else if (editCloneFilterEditor.isReady()) patch.targetFilters = editCloneFilterEditor.readFilters();
+      else if (editingTask.targetFilters) patch.targetFilters = clone(editingTask.targetFilters);
+      else throw new Error(tr('errCloneNotReady'));
+    }
+    const targetId = editingTask.id;
+    const out = await update(s => {
+      const res = updateTask(s, targetId, patch);
+      appendLog(s, Date.now(), tr('logTaskEdited', { name: res.name }), 'ok', 'task', { taskId: res.id, kind: res.kind, specChanged: res.specChanged });
+      return res;
+    });
+    exitEditMode(true);
+    pushBubble(tr('bubbleTaskEdited', { name: out.name }), 'ok', { skipLog: true });
+    show('tasks');
+  }), 'primary', true, 13);
+  editOtherView.append(el('div', { class: 'edit-other-flow' },
+    editOtherSec,
+    el('section', { class: 'section new-submit-card' }, el('span', { class: 'muted', style: 'flex:1' }), editOtherCancelBtn, editOtherSaveBtn)));
+
+  const renderEditBanner = () => {
+    if (!editingTask) { editBannerHost.replaceChildren(); editBannerHost.hidden = true; return; }
+    const kindKey = editingTask.kind === 'clone' ? 'kindClone' : editingTask.kind === 'new' ? 'kindNew' : 'kindExisting';
+    const fullId = String(editingTask.id || editingTask.marker || '').replace(/^ADLH-/, '');
+    const head = el('div', { class: 'edit-banner-head' },
+      biIcon('pencilSquare', 13),
+      el('span', { class: 'edit-banner-title' }, tr('editBannerTitle', { name: editingTask.name })),
+      el('span', { class: 'kind-tag' }, tr(kindKey)),
+      el('span', { class: 'task-id-chip', title: fullId }, `#${fullId.slice(0, 8)}`));
+    const info = el('div', { class: 'edit-banner-info' }, head,
+      ...(editingTask.status === 'success' ? [el('div', { class: 'edit-banner-hint' }, tr('editBannerSuccessHint'))] : []));
+    editBannerHost.replaceChildren(info, button('btnCancelEdit', () => cancelEditTask({ returnToTasks: true }), '', true));
+    editBannerHost.hidden = false;
+  };
+  bindLang(renderEditBanner);
+
+  function snapshotNewDraft() {
+    return {
+      regionsSelected: regionPicker.get(),
+      regionsOptions: regionPicker.getOptions(),
+      gpusSelected: gpuPicker.get(),
+      gpusOptions: gpuPicker.getOptions(),
+      gpuHint: hintState.get(gpuHint) ? { ...hintState.get(gpuHint) } : null,
+      driverHint: hintState.get(driverHint) ? { ...hintState.get(driverHint) } : null,
+      currentImageType,
+      images: clone(images),
+      imageTree: clone(imageTree),
+      selectedImagePath: [...selectedImagePath],
+      selectedImageUuid,
+      loadedImageScopeKey,
+      imagePlaceholderKey,
+      specHostRows: clone(specHostRows),
+      specLoaded,
+      driverVersions: [...driverVersions],
+      driverPlaceholderKey,
+      driverMode: driverMode.value,
+      driverValue: driverValue.value,
+      exactVersions: [...exactVersions],
+      gpuCount: gpuCount.value,
+      minMemory: minMemory.value,
+      minCpu: minCpu.value,
+      minCpuPerGpu: minCpuPerGpu.value,
+      minGpuPrice: minGpuPrice.value,
+      maxGpuPrice: maxGpuPrice.value,
+      minExpand: minExpand.value,
+      expand: expand.value,
+      taskName: taskName.value,
+      taskNameCustom,
+      stepState: { ...stepState }
+    };
   }
-  function readCloneFilters() {
-    if (!cloneScopeReady) throw new Error(tr('errCloneNotReady'));
-    const c = { gpus: cloneGpuPicker.get().map(g => g.name), gpuCount: Number(cloneCount.value),
-      driver: { mode: cloneDriverMode.value, value: cloneDriverMode.value === 'minimum' ? cloneDriverMinimum.value : cloneDriverMode.value === 'exact' ? [...cloneExactVersions].join(',') : '' },
-      minExpandGb: Number(cloneMinExpand.value), expandGb: Number(cloneExpand.value), minMemoryGb: Number(cloneMemory.value) };
-    validateNew({ ...c, regions: cloneRegions, image: { uuid: 'source-instance' } }); return c;
+  function restoreNewDraft(d) {
+    if (!d) return;
+    cancelAuto('gpus'); cancelAuto('images'); cancelAuto('drivers');
+    gpuQueryGeneration++; imageQueryGeneration++; driverQueryGeneration++;
+    regionPicker.setState(d.regionsOptions, d.regionsSelected);
+    gpuPicker.setState(d.gpusOptions, d.gpusSelected);
+    if (d.gpuHint) setHint(gpuHint, d.gpuHint.key, d.gpuHint.vars);
+    currentImageType = d.currentImageType;
+    images = d.images;
+    imageTree = d.imageTree;
+    selectedImagePath = d.selectedImagePath;
+    selectedImageUuid = d.selectedImageUuid;
+    loadedImageScopeKey = d.loadedImageScopeKey;
+    imagePlaceholderKey = d.imagePlaceholderKey;
+    specHostRows = d.specHostRows;
+    specLoaded = d.specLoaded;
+    specLoading = false;
+    driverVersions = d.driverVersions;
+    driverPlaceholderKey = d.driverPlaceholderKey;
+    driverMode.value = d.driverMode;
+    driverValue.replaceChildren(el('option', { value: '' }, tr(driverPlaceholderKey)), ...driverVersions.map(v => el('option', { value: v }, v)));
+    driverValue.value = d.driverValue && driverVersions.includes(d.driverValue) ? d.driverValue : '';
+    exactVersions.clear();
+    for (const v of d.exactVersions) exactVersions.add(v);
+    renderDriverOptions();
+    if (d.driverHint) setHint(driverHint, d.driverHint.key, d.driverHint.vars);
+    syncCreateSpecOptions();
+    gpuCount.value = [...gpuCount.options].some(o => o.value === d.gpuCount) ? d.gpuCount : (gpuCount.options[0]?.value || '1');
+    syncCreateSpecOptions();
+    minMemory.value = d.minMemory;
+    minCpu.value = d.minCpu;
+    minCpuPerGpu.value = d.minCpuPerGpu;
+    minGpuPrice.value = d.minGpuPrice;
+    maxGpuPrice.value = d.maxGpuPrice;
+    minExpand.value = d.minExpand;
+    expand.value = d.expand;
+    taskName.value = d.taskName;
+    taskNameCustom = d.taskNameCustom;
+    editRegionWarn.hidden = true;
+    editGpuWarn.hidden = true;
+    editImageWarn.hidden = true;
+    renderImageCascade();
+    stepState.s2 = false; stepState.s3 = false; stepState.s4 = false;
+    refreshNewForm();
   }
-  const cloneMemHint = el('p', { class: 'muted' }); bindText(cloneMemHint, 'hintCloneMem');
-  const cloneDiskHint = el('p', { class: 'muted' }); bindText(cloneDiskHint, 'hintCloneDisk');
-  clonePanel.append(section(null, 'secCloneFilter', 'descCloneFilter',
-    cloneScopeHint, cloneGpuPicker.node,
-    el('div', { class: 'grid' }, label('lblCloneGpuCount', cloneCount), label('lblCloneMinMem', cloneMemory)),
-    cloneMemHint, label('lblCloneDriverFilter', cloneDriverMode),
-    cloneDriverHint, cloneMinimumField, cloneDriverExact,
-    el('div', { class: 'grid' }, label('lblCloneMinExpand', cloneMinExpand), label('lblCloneExpand', cloneExpand)),
-    cloneDiskHint));
-  updateCloneDriverMode();
+  function exitEditMode(restoreDraft = true) {
+    editSessionGen++;
+    const prevKind = editingTask?.kind || '';
+    editingTask = null;
+    editPreservedNew = null;
+    editFallbackImage = null;
+    editRegionWarn.hidden = true;
+    editGpuWarn.hidden = true;
+    editImageWarn.hidden = true;
+    editCloneNotice.hidden = true;
+    editCloneSourceList = [];
+    editCloneSourceLoaded = false;
+    editCloneFilterEditor.resetScope();
+    cancelNewEditBtn.hidden = true;
+    syncStartNewButtonLabel();
+    renderEditBanner();
+    if (prevKind === 'new' && restoreDraft && savedNewDraft) {
+      const draft = savedNewDraft;
+      savedNewDraft = null;
+      restoreNewDraft(draft);
+    } else if (prevKind === 'new' && !restoreDraft) {
+      savedNewDraft = null;
+    }
+    createBar.hidden = false;
+    editOtherView.hidden = true;
+    createSubViews.existing.hidden = createMode !== 'existing';
+    createSubViews.new.hidden = createMode !== 'new';
+    newLead.hidden = createMode !== 'new';
+  }
+  cancelEditTask = (opts = { returnToTasks: true }) => {
+    if (!editingTask) return;
+    exitEditMode(true);
+    if (opts?.returnToTasks) show('tasks');
+  };
+  getEditingTaskKind = () => editingTask?.kind || '';
+  syncEditTaskState = state => {
+    if (!editingTask) return;
+    const live = state.tasks.find(x => x.id === editingTask.id);
+    if (!live || live.account !== session().account || !canEditTask(live)) {
+      exitEditMode(true);
+      pushBubble(tr('bubbleEditAborted'), 'warn');
+      if (activeTab === 'create') show('tasks');
+    }
+  };
+
+  async function hydrateNewEdit(task, myGen) {
+    const c = task.config || {};
+    const account = session().account;
+    cancelAuto('gpus'); cancelAuto('images'); cancelAuto('drivers');
+    gpuQueryGeneration++; imageQueryGeneration++; driverQueryGeneration++;
+    const exactList = c.driver?.mode === 'exact' ? String(c.driver.value || '').split(/[,，\s]+/).filter(Boolean) : [];
+    editPreservedNew = {
+      gpuCount: Number(c.gpuCount) || 1,
+      minMemoryGb: Number(c.minMemoryGb) || 0,
+      minCpuCores: Number(c.minCpuCores) || 0,
+      minCpuPerGpu: Number(c.minCpuPerGpu) || 0,
+      minGpuPriceYuan: Number(c.minGpuPriceYuan) || 0,
+      maxGpuPriceYuan: Number(c.maxGpuPriceYuan) || 0,
+      driverMode: c.driver?.mode || 'any',
+      driverValue: c.driver?.mode === 'minimum' ? String(c.driver.value || '') : '',
+      exactVersions: exactList,
+      image: c.image ? clone(c.image) : null
+    };
+    editFallbackImage = c.image ? clone(c.image) : null;
+    editRegionWarn.hidden = true;
+    editGpuWarn.hidden = true;
+    editImageWarn.hidden = true;
+    specHostRows = []; specLoaded = false; specLoading = false;
+    currentImageType = c.image?.type === 'private' ? 'private' : 'base';
+    images = []; imageTree = []; selectedImagePath = []; selectedImageUuid = c.image?.uuid || '';
+    loadedImageScopeKey = ''; imagePlaceholderKey = 'optImageLoading';
+    driverVersions = exactList.length ? [...exactList] : (editPreservedNew.driverValue ? [editPreservedNew.driverValue] : []);
+    driverMode.value = editPreservedNew.driverMode;
+    exactVersions.clear();
+    for (const v of exactList) exactVersions.add(v);
+    driverValue.replaceChildren(el('option', { value: '' }, tr('optWaitDrivers')), ...driverVersions.map(v => el('option', { value: v }, v)));
+    driverValue.value = editPreservedNew.driverValue || '';
+    renderDriverOptions();
+    minExpand.value = String(c.minExpandGb ?? 0);
+    expand.value = String(c.expandGb ?? 0);
+    taskNameCustom = true;
+    taskName.value = task.name || '';
+    // 先把已保存地区与 GPU 填入选择器，再异步刷新完整目录与实时筛选档位。
+    const savedRegions = Array.isArray(c.regions) ? clone(c.regions) : [];
+    const savedGpus = (Array.isArray(c.gpus) ? c.gpus : []).map(name => ({
+      id: name, name, gpu_name: name, chip_corp: c.image?.chip_corp, cpu_arch: c.image?.cpu_arch
+    }));
+    regionPicker.setState(savedRegions, savedRegions);
+    gpuPicker.setState(savedGpus, savedGpus);
+    renderImageCascade();
+    syncCreateSpecOptions();
+    gpuCount.value = String(editPreservedNew.gpuCount);
+    syncCreateSpecOptions();
+    if (editPreservedNew.minMemoryGb > 0) minMemory.value = String(editPreservedNew.minMemoryGb);
+    if (editPreservedNew.minCpuCores > 0) minCpu.value = String(editPreservedNew.minCpuCores);
+    if (editPreservedNew.minCpuPerGpu > 0) minCpuPerGpu.value = String(editPreservedNew.minCpuPerGpu);
+    if (editPreservedNew.minGpuPriceYuan > 0) minGpuPrice.value = String(editPreservedNew.minGpuPriceYuan);
+    if (editPreservedNew.maxGpuPriceYuan > 0) maxGpuPrice.value = String(editPreservedNew.maxGpuPriceYuan);
+    cancelNewEditBtn.hidden = false;
+    syncStartNewButtonLabel();
+    refreshNewForm();
+
+    try {
+      const regionData = await api.call('/api/v1/region/list', undefined, account);
+      if (myGen !== editSessionGen || account !== session().account) return;
+      if (Array.isArray(regionData)) {
+        const grouped = groupRegions(regionData);
+        regionsLoaded = true;
+        const nextSelected = [];
+        let missingRegion = false;
+        for (const sr of savedRegions) {
+          const hit = grouped.find(g => g.id === sr.id) || grouped.find(g => g.signs.some(sg => sr.signs?.includes(sg)));
+          if (hit) nextSelected.push(hit);
+          else { missingRegion = true; grouped.push(sr); nextSelected.push(sr); }
+        }
+        editRegionWarn.hidden = !missingRegion;
+        regionPicker.setState(grouped, nextSelected);
+      }
+    } catch (error) {
+      if (myGen !== editSessionGen) return;
+      notice(error.message, 'error');
+    }
+
+    const activeRegions = regionPicker.get();
+    if (activeRegions.length) {
+      try {
+        setHint(gpuHint, 'hintLoadingGpus');
+        const [regional, catalog] = await Promise.all([
+          api.call('/api/v1/machine/region/gpu_type', { region_sign_list: [...new Set(activeRegions.flatMap(r => r.signs))] }, account),
+          api.call('/api/v1/machine/gpu_type', undefined, account)
+        ]);
+        if (myGen !== editSessionGen || account !== session().account) return;
+        if (Array.isArray(regional) && Array.isArray(catalog)) {
+          const opts = regionalGpuOptions(regional, catalog);
+          const optMap = new Map(opts.map(o => [o.id, o]));
+          const nextGpus = [];
+          let missingGpu = false;
+          for (const sg of savedGpus) {
+            if (optMap.has(sg.id)) nextGpus.push(optMap.get(sg.id));
+            else { missingGpu = true; opts.push(sg); optMap.set(sg.id, sg); nextGpus.push(sg); }
+          }
+          editGpuWarn.hidden = !missingGpu;
+          gpuPicker.setState(opts, nextGpus);
+          setHint(gpuHint, opts.length ? 'hintGpusLoaded' : 'hintGpusEmpty', { count: opts.length });
+        }
+      } catch (error) {
+        if (myGen !== editSessionGen) return;
+        setHint(gpuHint, 'hintGpusFailed');
+        notice(error.message, 'error');
+      }
+    }
+
+    if (gpuPicker.get().length) {
+      await Promise.all([
+        loadImages().catch(err => { if (myGen === editSessionGen) notice(err.message, 'error'); }),
+        loadDrivers().catch(err => { if (myGen === editSessionGen) notice(err.message, 'error'); })
+      ]);
+      if (myGen !== editSessionGen) return;
+      if (editPreservedNew?.minMemoryGb > 0) minMemory.value = String(editPreservedNew.minMemoryGb);
+      if (editPreservedNew?.minCpuCores > 0) minCpu.value = String(editPreservedNew.minCpuCores);
+      if (editPreservedNew?.minCpuPerGpu > 0) minCpuPerGpu.value = String(editPreservedNew.minCpuPerGpu);
+      if (editPreservedNew?.minGpuPriceYuan > 0) minGpuPrice.value = String(editPreservedNew.minGpuPriceYuan);
+      if (editPreservedNew?.maxGpuPriceYuan > 0) maxGpuPrice.value = String(editPreservedNew.maxGpuPriceYuan);
+      refreshNewForm();
+    }
+  }
+
+  async function hydrateCloneEdit(task, myGen) {
+    const account = session().account;
+    editCloneSourceList = [];
+    editCloneSourceLoaded = false;
+    editCloneUseCustom = Boolean(task.targetFilters);
+    editCloneModeRow.hidden = false;
+    editCloneSectionWrap.hidden = false;
+    editCloneNotice.hidden = false;
+    editCloneNotice.textContent = tr('editCloneSourceLoading');
+    editCloneFilterEditor.resetScope();
+    editCloneFilterEditor.applyFilterValues(task.targetFilters || null);
+    editCloneFilterEditor.node.hidden = !editCloneUseCustom;
+    renderEditCloneModePills();
+    try {
+      const rows = await api.instances(account);
+      if (myGen !== editSessionGen || account !== session().account) return;
+      editCloneSourceLoaded = true;
+      const src = rows.find(r => r.uuid === task.sourceUuid);
+      if (!src) {
+        editCloneNotice.hidden = false;
+        editCloneNotice.textContent = tr('editCloneSourceMissing');
+        return;
+      }
+      editCloneSourceList = [src];
+      editCloneNotice.hidden = true;
+      if (editCloneUseCustom) {
+        await editCloneFilterEditor.loadGpus(task.targetFilters);
+      }
+    } catch (error) {
+      if (myGen !== editSessionGen) return;
+      editCloneSourceLoaded = true;
+      editCloneNotice.hidden = false;
+      editCloneNotice.textContent = tr('editTargetSpecNotice');
+      notice(error.message, 'error');
+    }
+  }
+
+  startEditTask = async task => {
+    if (!task) return;
+    if (!canEditTask(task)) throw new Error(tr(active(task) ? 'errEditRunning' : 'errEditIntent'));
+    if (task.account !== session().account) throw new Error(tr('errAccountChanged'));
+    const myGen = ++editSessionGen;
+    if (!editingTask || editingTask.kind !== 'new') {
+      if (task.kind === 'new') savedNewDraft = snapshotNewDraft();
+    }
+    editingTask = clone(task);
+    renderEditBanner();
+    syncStartNewButtonLabel();
+    if (task.kind === 'new') {
+      show('create');
+      await hydrateNewEdit(editingTask, myGen);
+    } else {
+      editOtherName.value = task.name || '';
+      editOtherUuid.textContent = task.kind === 'clone' ? task.sourceUuid : task.instanceUuid;
+      const isClone = task.kind === 'clone';
+      editCloneModeRow.hidden = !isClone;
+      editCloneSectionWrap.hidden = !isClone;
+      editCloneNotice.hidden = true;
+      syncEditOtherLang();
+      show('create');
+      if (isClone) await hydrateCloneEdit(editingTask, myGen);
+    }
+  };
