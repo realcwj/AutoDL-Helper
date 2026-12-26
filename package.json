@@ -42,6 +42,7 @@
     "connect": [
       "github.com",
       "raw.githubusercontent.com",
+      "cdn.jsdelivr.net",
       "release-assets.githubusercontent.com",
       "objects.githubusercontent.com"
     ]

@@ -349,6 +349,7 @@
   }
   let currentImageType = 'base', selectedImageUuid = '';
   let imagePlaceholderKey = 'optImageWaitGpu';
+  let cgItems = [], cgKeyword = '', cgLoading = false, cgSelectedItemUuid = '', cgSelectedVersionKey = '';
   const imgSourceLabel = el('span', { class: 'field-label' }); bindText(imgSourceLabel, 'lblImageSource');
   const imageSourcePicks = el('div', { class: 'picks', role: 'radiogroup' });
   bindLang(() => imageSourcePicks.setAttribute('aria-label', tr('lblImageSource')));
@@ -356,6 +357,35 @@
   const imgPrivLabel = el('span', { class: 'field-label' }); bindText(imgPrivLabel, 'lblImageUse');
   const imagePrivPicks = el('div', { class: 'picks' });
   const imagePrivWrap = el('div', { class: 'image-priv-wrap', hidden: true }, imgPrivLabel, imagePrivPicks);
+  const cgSearchInput = input('search', '', { placeholder: tr('imgSearchPh') });
+  const cgSearchBtn = iconButton(tr('imgSearchBtn'), 'search', () => {
+    cgKeyword = cgSearchInput.value.trim();
+    if (gpuPicker.get().length) autoLoad('images', loadImages, 0);
+  }, '', false, 11);
+  cgSearchInput.addEventListener('keydown', e => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      cgKeyword = cgSearchInput.value.trim();
+      if (gpuPicker.get().length) autoLoad('images', loadImages, 0);
+    }
+  });
+  cgSearchInput.addEventListener('input', () => { cgKeyword = cgSearchInput.value; });
+  const cgItemsLabel = el('span', { class: 'field-label' });
+  const cgItemsPicks = el('div', { class: 'picks' });
+  const cgVerLabel = el('span', { class: 'field-label' });
+  const cgVerPicks = el('div', { class: 'picks' });
+  const cgVerWrap = el('div', { class: 'image-level-row', hidden: true }, cgVerLabel, cgVerPicks);
+  const imageCgWrap = el('div', { class: 'img-cg-wrap', hidden: true },
+    el('div', { class: 'img-cg-search' }, cgSearchInput, cgSearchBtn),
+    el('div', { class: 'image-level-row' }, cgItemsLabel, cgItemsPicks),
+    cgVerWrap);
+  bindLang(() => {
+    cgSearchInput.placeholder = tr('imgSearchPh');
+    const lbl = cgSearchBtn.querySelector('span');
+    if (lbl) lbl.textContent = tr('imgSearchBtn');
+    cgItemsLabel.textContent = cgKeyword.trim() ? tr('imgSearchBtn') : tr('imgPopularLbl');
+    cgVerLabel.textContent = tr('imgVersionLbl');
+  });
   const imagePathPill = el('div', { class: 'image-path-pill', hidden: true });
   let images = [], imageTree = [], selectedImagePath = [], imageQueryGeneration = 0, gpuQueryGeneration = 0;
   function imgLevelLabel(depth) {
@@ -366,7 +396,12 @@
       tr('imgLevelOther', { n: depth + 1 });
   }
   function renderImageSourcePills() {
-    imageSourcePicks.replaceChildren(...[['base', 'optImageBase'], ['private', 'optImagePrivate']].map(([val, key]) => {
+    imageSourcePicks.replaceChildren(...[
+      ['base', 'optImageBase'],
+      ['private', 'optImagePrivate'],
+      ['community', 'optImageCommunity'],
+      ['app', 'optImageApp']
+    ].map(([val, key]) => {
       const active = currentImageType === val;
       const b = el('button', {
         type: 'button',
@@ -376,10 +411,12 @@
         onclick: () => {
           if (currentImageType === val) return;
           currentImageType = val;
+          cgKeyword = '';
+          cgSearchInput.value = '';
           renderImageSourcePills();
           resetImages('optImageLoading');
           refreshNewForm();
-          if (gpuPicker.get().length) autoLoad('images', loadImages);
+          if (gpuPicker.get().length) autoLoad('images', loadImages, 0);
         }
       }, tr(key));
       return b;
@@ -392,9 +429,103 @@
   function renderImageCascade() {
     renderImageSourcePills();
     const isBase = currentImageType === 'base';
+    const isPriv = currentImageType === 'private';
+    const isCg = currentImageType === 'community' || currentImageType === 'app';
     imageCascadeWrap.hidden = !isBase;
-    imagePrivWrap.hidden = isBase;
-    if (!isBase) {
+    imagePrivWrap.hidden = !isPriv;
+    imageCgWrap.hidden = !isCg;
+    if (isCg) {
+      cgItemsLabel.textContent = cgKeyword.trim() ? tr('imgSearchBtn') : tr('imgPopularLbl');
+      cgVerLabel.textContent = tr('imgVersionLbl');
+      const archRef = gpuPicker.get().find(g => g.chip_corp && g.cpu_arch) || null;
+      const pickedItem = cgItems.find(it => it.uuid === cgSelectedItemUuid) || null;
+      const compatVersions = pickedItem
+        ? (Array.isArray(pickedItem.version_info) ? pickedItem.version_info : []).filter(v =>
+            (!archRef?.chip_corp || !v.chip_corp || v.chip_corp === archRef.chip_corp) &&
+            (!archRef?.cpu_arch || !v.cpu_arch || v.cpu_arch === archRef.cpu_arch))
+        : [];
+      const verKeyOf = v => currentImageType === 'community'
+        ? `${v.version}|${v.cuda_v || ''}`
+        : `${v.id}|${v.image_version || ''}`;
+      const pickedVer = compatVersions.find(v => verKeyOf(v) === cgSelectedVersionKey) || null;
+      if (pickedItem && pickedVer) {
+        const displayName = currentImageType === 'community'
+          ? `${pickedItem.uuid} (${pickedVer.version}${pickedVer.cuda_v ? ` · CUDA ${pickedVer.cuda_v}` : ''})`
+          : `${pickedItem.name || pickedItem.uuid} (v${pickedVer.image_version || pickedVer.id}${pickedVer.cuda_v ? ` · CUDA ${pickedVer.cuda_v}` : ''})`;
+        const built = currentImageType === 'community'
+          ? { type: 'community', uuid: pickedItem.uuid, image_id: Number(pickedItem.image_id) || 0, name: displayName, version: String(pickedVer.version || ''), chip_corp: pickedVer.chip_corp || archRef?.chip_corp, cpu_arch: pickedVer.cpu_arch || archRef?.cpu_arch, cuda: String(pickedVer.cuda_v || '') }
+          : { type: 'app', uuid: pickedItem.uuid, image_id: Number(pickedItem.id) || 0, app_name: String(pickedItem.name || pickedItem.uuid), version_id: Number(pickedVer.id) || 0, version: String(pickedVer.image_version || ''), name: displayName, chip_corp: pickedVer.chip_corp || archRef?.chip_corp, cpu_arch: pickedVer.cpu_arch || archRef?.cpu_arch, cuda: String(pickedVer.cuda_v || '') };
+        images = [built];
+        selectedImageUuid = built.uuid;
+        imagePathPill.hidden = false;
+        imagePathPill.textContent = `${tr('imgSelectedPath')}：${displayName}`;
+        editImageWarn.hidden = true;
+      } else {
+        const keepFallback = editFallbackImage && editFallbackImage.type === currentImageType && selectedImageUuid === editFallbackImage.uuid;
+        selectedImageUuid = keepFallback ? editFallbackImage.uuid : '';
+        imagePathPill.hidden = !keepFallback;
+        imagePathPill.textContent = keepFallback ? `${tr('imgSelectedPath')}：${editFallbackImage.name}` : '';
+        editImageWarn.hidden = !keepFallback;
+      }
+      if (!cgItems.length) {
+        cgItemsPicks.replaceChildren(el('div', { class: 'muted' }, tr(cgLoading ? 'optImageLoading' : imagePlaceholderKey)));
+      } else {
+        cgItemsPicks.replaceChildren(...cgItems.slice(0, 24).map(it => {
+          const active = it.uuid === cgSelectedItemUuid;
+          const labelText = currentImageType === 'community'
+            ? String(it.uuid || '').split('/').slice(-1)[0] || it.uuid
+            : String(it.name || it.uuid);
+          return el('button', {
+            type: 'button',
+            class: active ? 'selected' : '',
+            'aria-pressed': String(active),
+            title: it.describe || it.uuid || '',
+            onclick: () => {
+              if (active) {
+                cgSelectedItemUuid = '';
+                cgSelectedVersionKey = '';
+              } else {
+                cgSelectedItemUuid = it.uuid;
+                const vers = (Array.isArray(it.version_info) ? it.version_info : []).filter(v =>
+                  (!archRef?.chip_corp || !v.chip_corp || v.chip_corp === archRef.chip_corp) &&
+                  (!archRef?.cpu_arch || !v.cpu_arch || v.cpu_arch === archRef.cpu_arch));
+                cgSelectedVersionKey = vers.length ? verKeyOf(vers[0]) : '';
+              }
+              editImageWarn.hidden = true;
+              renderImageCascade();
+              refreshNewForm();
+            }
+          }, labelText);
+        }));
+      }
+      cgVerWrap.hidden = !pickedItem;
+      if (pickedItem) {
+        if (!compatVersions.length) {
+          cgVerPicks.replaceChildren(el('div', { class: 'muted' }, tr('imgNoCompatVersion')));
+        } else {
+          cgVerPicks.replaceChildren(...compatVersions.map(v => {
+            const k = verKeyOf(v);
+            const active = k === cgSelectedVersionKey;
+            const txt = currentImageType === 'community'
+              ? `${v.version}${v.cuda_v ? ` · CUDA ${v.cuda_v}` : ''}`
+              : `v${v.image_version || v.id}${v.cuda_v ? ` · CUDA ${v.cuda_v}` : ''}`;
+            return el('button', {
+              type: 'button',
+              class: active ? 'selected' : '',
+              'aria-pressed': String(active),
+              onclick: () => {
+                cgSelectedVersionKey = active ? '' : k;
+                editImageWarn.hidden = true;
+                renderImageCascade();
+                refreshNewForm();
+              }
+            }, txt);
+          }));
+        }
+      }
+      return;
+    }
+    if (isPriv) {
       const privList = images.filter(i => i.type === 'private');
       const picked = privList.find(i => i.uuid === selectedImageUuid) || null;
       const keepFallback = !picked && editFallbackImage && editFallbackImage.type === 'private' && selectedImageUuid === editFallbackImage.uuid;
@@ -471,6 +602,7 @@
   function resetImages(key) {
     cancelAuto('images');
     imageQueryGeneration++; images = []; imageTree = []; selectedImagePath = []; selectedImageUuid = ''; loadedImageScopeKey = '';
+    cgItems = []; cgSelectedItemUuid = ''; cgSelectedVersionKey = ''; cgLoading = false;
     imagePlaceholderKey = key;
     renderImageCascade();
   }
@@ -513,6 +645,42 @@
     const archRef = gpus.find(g => g.chip_corp && g.cpu_arch) || gpus[0];
     const generation = ++imageQueryGeneration, type = currentImageType, arch = gpuArchKey(gpus), account = session().account;
     const prevUuid = selectedImageUuid;
+    if (type === 'community' || type === 'app') {
+      cgLoading = true;
+      renderImageCascade();
+      try {
+        const kw = cgKeyword.trim();
+        const data = type === 'community'
+          ? (kw ? await api.searchCgImages(kw, account, 1, 24) : await api.popularCgImages(account))
+          : (kw ? await api.searchCgApps(kw, account, 1, 24) : await api.popularCgApps(account));
+        if (generation !== imageQueryGeneration || type !== currentImageType || account !== session().account) return;
+        const list = Array.isArray(data?.list) ? data.list : (Array.isArray(data) ? data : []);
+        cgItems = list;
+        loadedImageScopeKey = `${type}|${arch}|${kw}`;
+        imagePlaceholderKey = list.length ? 'optImagePick' : 'optImageEmpty';
+        if (prevUuid && list.some(it => it.uuid === prevUuid)) {
+          cgSelectedItemUuid = prevUuid;
+          if (!cgSelectedVersionKey) {
+            const hit = list.find(it => it.uuid === prevUuid);
+            const vers = (Array.isArray(hit?.version_info) ? hit.version_info : []).filter(v =>
+              (!archRef.chip_corp || !v.chip_corp || v.chip_corp === archRef.chip_corp) &&
+              (!archRef.cpu_arch || !v.cpu_arch || v.cpu_arch === archRef.cpu_arch));
+            if (vers.length) {
+              cgSelectedVersionKey = type === 'community'
+                ? `${vers[0].version}|${vers[0].cuda_v || ''}`
+                : `${vers[0].id}|${vers[0].image_version || ''}`;
+            }
+          }
+        }
+      } finally {
+        if (generation === imageQueryGeneration) {
+          cgLoading = false;
+          renderImageCascade();
+          refreshNewForm();
+        }
+      }
+      return;
+    }
     const body = { chip_corp: [archRef.chip_corp], cpu_arch: [archRef.cpu_arch] };
     const data = await api.call(type === 'base' ? '/api/v1/image/all' : '/api/v1/image/private/get', body, account);
     if (generation !== imageQueryGeneration || type !== currentImageType || account !== session().account) return;
@@ -573,6 +741,7 @@
       imagePathPill),
     imageCascadeWrap,
     imagePrivWrap,
+    imageCgWrap,
     editImageWarn);
   renderImageCascade();
   let editingTask = null, savedNewDraft = null, editSessionGen = 0;
@@ -979,6 +1148,10 @@
       imageTree: clone(imageTree),
       selectedImagePath: [...selectedImagePath],
       selectedImageUuid,
+      cgItems: clone(cgItems),
+      cgKeyword,
+      cgSelectedItemUuid,
+      cgSelectedVersionKey,
       loadedImageScopeKey,
       imagePlaceholderKey,
       specHostRows: clone(specHostRows),
@@ -1013,6 +1186,11 @@
     imageTree = d.imageTree;
     selectedImagePath = d.selectedImagePath;
     selectedImageUuid = d.selectedImageUuid;
+    cgItems = d.cgItems || [];
+    cgKeyword = d.cgKeyword || '';
+    cgSearchInput.value = cgKeyword;
+    cgSelectedItemUuid = d.cgSelectedItemUuid || '';
+    cgSelectedVersionKey = d.cgSelectedVersionKey || '';
     loadedImageScopeKey = d.loadedImageScopeKey;
     imagePlaceholderKey = d.imagePlaceholderKey;
     specHostRows = d.specHostRows;
@@ -1113,8 +1291,14 @@
     editGpuWarn.hidden = true;
     editImageWarn.hidden = true;
     specHostRows = []; specLoaded = false; specLoading = false;
-    currentImageType = c.image?.type === 'private' ? 'private' : 'base';
+    currentImageType = ['private', 'community', 'app'].includes(c.image?.type) ? c.image.type : 'base';
     images = []; imageTree = []; selectedImagePath = []; selectedImageUuid = c.image?.uuid || '';
+    cgItems = []; cgKeyword = ''; cgSearchInput.value = ''; cgSelectedItemUuid = (currentImageType === 'community' || currentImageType === 'app') ? (c.image?.uuid || '') : '';
+    cgSelectedVersionKey = currentImageType === 'community'
+      ? (c.image?.version ? `${c.image.version}|${c.image.cuda || ''}` : '')
+      : currentImageType === 'app'
+        ? (c.image?.version_id ? `${c.image.version_id}|${c.image.version || ''}` : '')
+        : '';
     loadedImageScopeKey = ''; imagePlaceholderKey = 'optImageLoading';
     driverVersions = exactList.length ? [...exactList] : (editPreservedNew.driverValue ? [editPreservedNew.driverValue] : []);
     driverMode.value = editPreservedNew.driverMode;
@@ -1273,5 +1457,49 @@
       syncEditOtherLang();
       show('create');
       if (isClone) await hydrateCloneEdit(editingTask, myGen);
+    }
+  };
+  prefillCreateFromRanking = async ({ gpuName, gpuNames, regionName, regionSign } = {}) => {
+    const account = session().account;
+    if (!account) {
+      show('profile');
+      pushBubble(tr('errLoginFirst'), 'warn', { skipLog: true });
+      return;
+    }
+    if (editingTask) exitEditMode(true);
+    show('create');
+    try {
+      if (!regionsLoaded) await loadRegions();
+      const opts = regionPicker.getOptions();
+      const reg = opts.find(r => regionSign && r.signs?.includes(regionSign)) || opts.find(r => r.name === regionName);
+      if (!reg) {
+        notice(tr('errRegionSchema'), 'warn');
+        return;
+      }
+      regionPicker.setState(opts, [reg]);
+      resetDrivers();
+      resetImages('optImageLoading');
+      await loadRegionGpus();
+      const gpuOpts = gpuPicker.getOptions();
+      const norm = v => String(v || '').trim().toLowerCase();
+      const candidates = (Array.isArray(gpuNames) && gpuNames.length ? gpuNames : [gpuName]).filter(Boolean);
+      const gpu = candidates.map(name => gpuOpts.find(g => g.name === name)).find(Boolean)
+        || candidates.map(name => gpuOpts.find(g => norm(g.name) === norm(name))).find(Boolean);
+      if (!gpu) {
+        refreshNewForm();
+        return;
+      }
+      gpuPicker.setState(gpuOpts, [gpu]);
+      taskNameCustom = false;
+      refreshNewForm();
+      await Promise.all([
+        loadImages().catch(() => {}),
+        loadDrivers().catch(() => {})
+      ]);
+      refreshNewForm();
+      pushBubble(tr('rankGoCreateLoaded', { gpu: gpu.name, region: reg.name }), 'ok', { skipLog: true });
+      setTimeout(() => step3Wrap.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 180);
+    } catch (error) {
+      notice(error?.message || String(error), 'error');
     }
   };

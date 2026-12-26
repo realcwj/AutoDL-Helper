@@ -1,11 +1,23 @@
   // 创建与克隆
   function createPayload(task, machine) {
     const c = task.config, disk = c.expandGb * GiB;
+    const img = c.image || {};
+    const isCommunity = img.type === 'community';
+    const isApp = img.type === 'app';
     return { instance_info: { machine_id: machine.machine_id, charge_type: 'payg', req_gpu_amount: c.gpuCount,
-      base_image_uuid: c.image.type === 'base' ? c.image.uuid : '',
-      private_image_uuid: c.image.type === 'private' ? c.image.uuid : '',
-      reproduction_uuid: '', reproduction_id: 0, cg_application_uuid: '',
-      cg_application_info: { image_name: '', current_version_id: 0, current_version: '', image_id: 0 },
+      base_image_uuid: img.type === 'base' ? img.uuid : '',
+      private_image_uuid: img.type === 'private' ? img.uuid : '',
+      reproduction_uuid: isCommunity ? String(img.uuid || '') : '',
+      reproduction_id: isCommunity ? (Number(img.image_id) || 0) : 0,
+      cg_application_uuid: isApp ? String(img.uuid || '') : '',
+      cg_application_info: isApp
+        ? {
+            image_name: String(img.app_name || img.name || ''),
+            current_version_id: Number(img.version_id) || 0,
+            current_version: String(img.version || ''),
+            image_id: Number(img.image_id) || 0
+          }
+        : { image_name: '', current_version_id: 0, current_version: '', image_id: 0 },
       instance_name: task.marker, expand_data_disk: disk },
     price_info: { coupon_id_list: [], machine_id: machine.machine_id, charge_type: 'payg',
       duration: 1, num: c.gpuCount, expand_data_disk: disk } };

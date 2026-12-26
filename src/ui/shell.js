@@ -49,6 +49,7 @@
     } else {
       stopRankingPolling();
       stopWxLoginPolling();
+      stopInstancesPolling();
       if (panel.hidden) return;
       suspendPanelGlass();
       uiRoot.classList.remove('open');
@@ -204,6 +205,7 @@
     syncScrollEdge();
     if (name === 'profile') {
       stopRankingPolling();
+      stopInstancesPolling();
       renderProfile();
       const cur = session();
       if (cur.account && (cur.account !== profileState.account || Date.now() - profileState.fetchedAt > 30_000)) void loadProfile(false);
@@ -214,14 +216,17 @@
       onInstancesTabEnter();
     } else if (name === 'ranking') {
       stopWxLoginPolling();
+      stopInstancesPolling();
       onRankingTabEnter();
     } else if (name === 'logs') {
       stopRankingPolling();
       stopWxLoginPolling();
+      stopInstancesPolling();
       renderLogs();
     } else {
       stopRankingPolling();
       stopWxLoginPolling();
+      stopInstancesPolling();
       renderTasks();
     }
     if (name === 'create' && !editingKind && !regionsLoaded) autoLoad('regions', loadRegions, 0);
@@ -236,7 +241,7 @@
   views.create.append(createBar, editBannerHost, createSubViews.new, editOtherView);
   views.new = createSubViews.new;
   let startEditTask = () => {}, cancelEditTask = () => {}, syncEditTaskState = () => {}, getEditingTaskKind = () => '';
-  let onProfileTabVisible = () => {}, stopWxLoginPolling = () => {}, onInstancesTabEnter = () => {};
+  let onProfileTabVisible = () => {}, stopWxLoginPolling = () => {}, onInstancesTabEnter = () => {}, stopInstancesPolling = () => {}, prefillCreateFromRanking = () => Promise.resolve();
   const isEditingTask = () => Boolean(getEditingTaskKind());
   let focusVersionSection = () => {};
   let runUpdateCheck = () => Promise.resolve();

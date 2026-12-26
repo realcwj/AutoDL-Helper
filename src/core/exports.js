@@ -5,6 +5,7 @@
       groupRegions, regionalGpuOptions, availableDrivers, formatInstanceStatus, instanceDisplay, flattenImages, imageCascadeLevels, isGpuRunning, validateNew, canRemoveTask, canEditTask, removeTask, updateTask, autoTaskName, startTask, pauseTask, priceRange, matchesPrice,
       normalizeSettings, buildExportData, applyImportedConfig, resetConfigState, parseVersionManifest,
       normalizeGpuLookupKey, defaultPriceModeFromProfile, normalizeRankingManifest, extractPaygPricing, bookableIdleCount, extractSpecOptions, aggregateMarketRanking, filterRankingEntries,
-      sanitizeLogMeta, maskAccount, readMemoryInfo, appendLog, buildLogExportData, diagnoseMachines, formatProfileData, normalizeWxLoginData, formatStoredUser,
-      formatInstanceCardData, parseInstanceUsage, validateCustomSshPwd, formatTimedShutdownInput, summarizeInstancesKpi, filterManagedInstances, buildDebugMockInstances, buildDebugMockSnapshot }; return;
+      sanitizeLogMeta, maskAccount, readMemoryInfo, appendLog, buildLogExportData, diagnoseMachines, formatProfileData, extractWxQrContent, normalizeWxLoginData, formatStoredUser,
+      formatInstanceCardData, parseInstanceUsage, validateCustomSshPwd, formatTimedShutdownInput, summarizeInstancesKpi, filterManagedInstances, buildDebugMockInstances, buildDebugMockSnapshot,
+      hasTransitionInstances, buildInstanceServiceUrls, validatePrivateImageName, validateSshPublicKey, buildChangeImagePayload, buildFileTransferPaths }; return;
   }

@@ -77,7 +77,7 @@
     rankState.manifestError = '';
     renderRanking();
     try {
-      const raw = await fetchRemoteJson(RANKING_JSON_URL, 12000);
+      const raw = await fetchRemoteJsonWithFallback([RANKING_JSON_URL, RANKING_JSON_FALLBACK_URL], 12000);
       if (gen !== rankManifestGen) return;
       const parsed = normalizeRankingManifest(raw);
       if (!parsed || !parsed.items.length) throw new Error('Invalid ranking JSON');
@@ -527,7 +527,21 @@
                 biIcon('geoAlt', 12),
                 el('span', {}, reg.regionName),
                 ...(isBest ? [el('span', { class: 'rank-best-badge' }, tr('rankCheapest'))] : [])),
-              el('span', { class: regStockCls }, `${reg.idleGpus} / ${reg.totalGpus}`)),
+              el('div', { class: 'rank-reg-head-right' },
+                el('span', { class: regStockCls }, `${reg.idleGpus} / ${reg.totalGpus}`),
+                ...(item.listed ? [el('button', {
+                  type: 'button',
+                  class: 'rank-create-btn',
+                  title: tr('rankGoCreateTitle'),
+                  onclick: e => {
+                    e.stopPropagation();
+                    void prefillCreateFromRanking({
+                      gpuNames: [item.name, ...(Array.isArray(item.aliases) ? item.aliases : [])].filter(Boolean),
+                      regionName: reg.regionName,
+                      regionSign: reg.regionSigns?.[0] || ''
+                    });
+                  }
+                }, tr('rankBtnGoCreate'))] : []))),
             el('div', { class: 'rank-tier-rows' }, ...(tierNodes.length ? tierNodes : [el('div', { class: 'rank-tier-row' }, el('span', { class: 'muted' }, tr('rankNoPrice')))])));
         }));
     return el('div', { class: 'rank-drawer' }, ...(dossierNode ? [dossierNode] : []), regContent);

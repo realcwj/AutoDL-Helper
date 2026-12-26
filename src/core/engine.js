@@ -237,6 +237,28 @@
           }
           await this.patch(id, t => { t.errors = 0; t.message = tr('msgRetryClone'); }); return;
         }
+        if (t.kind === 'existing' && t.waitShutdownFirst) {
+          if (shutdownStates.has(row.status)) {
+            await this.patch(id, task => { task.waitShutdownFirst = false; task.lastAction = null; });
+            t = this.read().tasks.find(x => x.id === id);
+            if (!t || !active(t)) return;
+          } else if (debug && isGpuRunning(row)) {
+            const msg = tr('msgDebugPowerOnSuccess');
+            await this.simulatedSuccess(id, row.uuid, msg, tr('logDebugActionSuccess', { name: t.name, detail: msg })); return;
+          } else {
+            if (row.status === 'running' && (!t.lastAction || this.now() - t.lastAction.at >= 60_000)) {
+              if (!debug) {
+                if (!await this.patch(id, task => { task.lastAction = { type: 'off', at: this.now() }; return true; })) return;
+                try { await this.api.powerOff(row.uuid, t.account); }
+                catch (error) {
+                  if (error instanceof ApiError && error.uncertain === false) await this.patch(id, task => { task.lastAction = null; });
+                  throw error;
+                }
+              }
+            }
+            await this.message(id, tr('msgWaitRestartOff')); return;
+          }
+        }
         if (isGpuRunning(row)) {
           if (t.kind === 'clone' && !cloneDataReady(row)) {
             await this.message(id, tr('msgWaitCloneData', { status: row.additional_info?.copy_data_disk_after_clone_status || tr('statusPendingConfirm') })); return;

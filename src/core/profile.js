@@ -71,6 +71,21 @@
       ]
     };
   }
+  function extractWxQrContent(qrcodeUrl) {
+    try {
+      const parsed = new URL(String(qrcodeUrl || '').trim());
+      if (parsed.protocol !== 'https:' || parsed.hostname !== 'mp.weixin.qq.com') return '';
+      const ticket = parsed.searchParams.get('ticket') || '';
+      if (!ticket) return '';
+      const b64 = ticket.replace(/-/g, '+').replace(/_/g, '/');
+      const padded = b64 + '='.repeat((4 - (b64.length % 4)) % 4);
+      const bin = atob(padded);
+      const m = bin.match(/https?:\/\/weixin\.qq\.com\/q\/[A-Za-z0-9_-]+/);
+      return m ? m[0] : '';
+    } catch {
+      return '';
+    }
+  }
   function normalizeWxLoginData(data) {
     const uuid = strOrEmpty(data?.uuid);
     const qrcodeUrl = strOrEmpty(data?.qrcode_url);
@@ -82,6 +97,7 @@
     return {
       uuid,
       qrcodeUrl: parsed.href,
+      qrContent: extractWxQrContent(parsed.href),
       expireSeconds: Number.isFinite(expireSeconds) && expireSeconds > 0 ? Math.floor(expireSeconds) : 180
     };
   }

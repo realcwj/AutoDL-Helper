@@ -2,7 +2,7 @@
   const WX_POLL_INTERVAL_MS = 2000;
   const WX_MAX_WAIT_MS = 180_000;
   const profileState = { account: '', loggedIn: false, loading: false, fetchedAt: 0, user: null, member: null, wallet: null, errors: [] };
-  const wxState = { status: 'idle', uuid: '', qrcodeUrl: '', startedAt: 0, errorMsg: '' };
+  const wxState = { status: 'idle', uuid: '', qrcodeUrl: '', qrContent: '', startedAt: 0, errorMsg: '' };
   let wxQrNodes = null;
   function clearWxTimer() {
     clearTimeout(wxPollTimer);
@@ -13,19 +13,25 @@
   };
   function updateWxCardUi() {
     if (!wxQrNodes) return;
-    const { img, overlay, overlayText, overlayBtn, statusDot, statusText, statusWrap, refreshBtn, titleEl, subEl, refreshLabel, infoTitle, infoDesc, loginLabel, checkLabel } = wxQrNodes;
+    const { img, overlay, overlayText, overlayBtn, statusDot, statusText, statusWrap, refreshBtn, titleEl, subEl, refreshLabel, infoTitle, infoDesc, loginLabel, checkLabel, linkRow, linkLabel, linkInput, copyBtn, copyLabel } = wxQrNodes;
     if (titleEl) titleEl.textContent = tr('profileWxTitle');
     if (subEl) subEl.textContent = tr('profileWxSubtitle');
     if (refreshLabel) refreshLabel.textContent = tr('profileWxRefreshQr');
+    if (linkLabel) linkLabel.textContent = tr('profileWxLinkLabel');
+    if (copyLabel) copyLabel.textContent = tr('profileWxCopyLink');
     if (infoTitle) infoTitle.textContent = tr('profileLoggedOutTitle');
     if (infoDesc) infoDesc.textContent = tr('profileLoggedOutDesc');
     if (loginLabel) loginLabel.textContent = tr('profileGoLogin');
     if (checkLabel) checkLabel.textContent = tr('profileCheckLogin');
     img.alt = tr('profileWxTitle');
     const hasQr = Boolean(wxState.qrcodeUrl);
+    const hasContent = Boolean(wxState.qrContent);
     img.hidden = !hasQr;
     if (hasQr && img.getAttribute('src') !== wxState.qrcodeUrl) img.setAttribute('src', wxState.qrcodeUrl);
     if (!hasQr) img.removeAttribute('src');
+    if (linkRow) linkRow.hidden = !hasContent;
+    if (linkInput) linkInput.value = hasContent ? wxState.qrContent : '';
+    if (copyBtn) copyBtn.disabled = !hasContent || wxState.status === 'exchanging' || wxState.status === 'success';
     statusWrap.className = 'profile-wx-status';
     statusDot.hidden = true;
     overlay.replaceChildren();
@@ -142,12 +148,12 @@
     if (!force && (wxState.status === 'loading' || wxState.status === 'exchanging')) return;
     clearWxTimer();
     const gen = ++wxGeneration;
-    Object.assign(wxState, { status: 'loading', uuid: '', qrcodeUrl: '', startedAt: Date.now(), errorMsg: '' });
+    Object.assign(wxState, { status: 'loading', uuid: '', qrcodeUrl: '', qrContent: '', startedAt: Date.now(), errorMsg: '' });
     updateWxCardUi();
     try {
       const data = await api.wxLoginStart();
       if (gen !== wxGeneration) return;
-      Object.assign(wxState, { status: 'polling', uuid: data.uuid, qrcodeUrl: data.qrcodeUrl, startedAt: Date.now(), errorMsg: '' });
+      Object.assign(wxState, { status: 'polling', uuid: data.uuid, qrcodeUrl: data.qrcodeUrl, qrContent: data.qrContent || '', startedAt: Date.now(), errorMsg: '' });
       updateWxCardUi();
       scheduleWxPoll(gen);
     } catch (error) {
@@ -188,14 +194,43 @@
     const subEl = el('div', { class: 'profile-wx-sub' }, tr('profileWxSubtitle'));
     const refreshBtn = iconButton(tr('profileWxRefreshQr'), 'reset', () => { void startWxLogin(true); }, 'profile-wx-refresh', false, 12);
     const refreshLabel = refreshBtn.querySelector('span');
-    wxQrNodes = { img, overlay, overlayText, overlayBtn, statusDot, statusText, statusWrap, refreshBtn, titleEl, subEl, refreshLabel };
+    const linkLabel = el('div', { class: 'profile-wx-link-lbl' }, tr('profileWxLinkLabel'));
+    const linkInput = el('input', { type: 'text', class: 'profile-wx-link-input', readonly: true, 'aria-label': tr('profileWxLinkLabel'), onclick: () => linkInput.select() });
+    const copyBtn = iconButton(tr('profileWxCopyLink'), 'clipboard', () => {
+      if (!wxState.qrContent) return;
+      void (async () => {
+        try {
+          if (navigator.clipboard?.writeText) {
+            await navigator.clipboard.writeText(wxState.qrContent);
+          } else {
+            const ta = document.createElement('textarea');
+            ta.value = wxState.qrContent;
+            ta.style.position = 'fixed';
+            ta.style.opacity = '0';
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand('copy');
+            ta.remove();
+          }
+          pushBubble(tr('profileWxLinkCopied'), 'ok', { skipLog: true });
+        } catch {
+          pushBubble(tr('instCopyFail'), 'error', { skipLog: true });
+        }
+      })();
+    }, 'profile-wx-copy-btn', false, 11);
+    const copyLabel = copyBtn.querySelector('span');
+    const linkRow = el('div', { class: 'profile-wx-link-box', hidden: true },
+      linkLabel,
+      el('div', { class: 'profile-wx-link-row' }, linkInput, copyBtn));
+    wxQrNodes = { img, overlay, overlayText, overlayBtn, statusDot, statusText, statusWrap, refreshBtn, titleEl, subEl, refreshLabel, linkRow, linkLabel, linkInput, copyBtn, copyLabel };
     updateWxCardUi();
     return el('div', { class: 'profile-wx-card' },
       el('div', { class: 'profile-wx-head' }, biIcon('qrCodeScan', 14), titleEl),
       subEl,
       el('div', { class: 'profile-wx-qr-frame' }, img, overlay),
       statusWrap,
-      refreshBtn);
+      refreshBtn,
+      linkRow);
   }
   async function loadProfile(force = false) {
     const s = session();
@@ -246,6 +281,26 @@
     syncRankingPriceDefault();
     syncCreateSpecOptions();
   }
+  async function handleLogout() {
+    if (!window.confirm(tr('profileConfirmLogout'))) return;
+    const s = session();
+    const isDebug = Boolean(read().settings?.debugMode);
+    if (!isDebug && s.token && s.account) {
+      try { await api.logout(s.account); } catch { /* 即使服务端退出异常仍清理本地会话 */ }
+    }
+    localStorage.removeItem('token');
+    localStorage.removeItem('user');
+    wxSyncNeeded = false;
+    profileGeneration++;
+    Object.assign(profileState, { account: '', loggedIn: false, loading: false, fetchedAt: 0, user: null, member: null, wallet: null, errors: [] });
+    Object.assign(wxState, { status: 'idle', uuid: '', qrcodeUrl: '', qrContent: '', startedAt: 0, errorMsg: '' });
+    pushBubble(tr(isDebug ? 'profileLogoutDebugSkipped' : 'profileLogoutOk'), isDebug ? 'warn' : 'ok');
+    renderProfile();
+    renderTasks();
+    syncRankingPriceDefault();
+    syncCreateSpecOptions();
+    if (panelOpen && activeTab === 'profile') onProfileTabVisible();
+  }
   function renderProfile() {
     const s = session();
     const hasSession = Boolean(s.token && s.account);
@@ -276,7 +331,9 @@
       profileState.fetchedAt ? tr('profileUpdatedAt', { time: formatDateTime(profileState.fetchedAt).slice(11) }) : '';
     const toolbar = el('div', { class: 'profile-toolbar' },
       el('span', { class: 'muted' }, statusText),
-      iconButton(tr('profileRefresh'), 'reset', () => { void loadProfile(true); }, '', false, 12));
+      el('div', { style: 'display:flex;align-items:center;gap:6px' },
+        iconButton(tr('profileRefresh'), 'reset', () => { void loadProfile(true); }, '', false, 12),
+        iconButton(tr('profileLogout'), 'boxArrowInRight', () => { void handleLogout(); }, 'danger', false, 12)));
     const syncBanner = wxSyncNeeded
       ? el('div', { class: 'profile-sync-banner' },
           el('span', {}, tr('profileWxLoginOkBubble')),

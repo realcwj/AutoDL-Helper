@@ -807,6 +807,41 @@
     .inst-pwd-form,.inst-timed-form,.inst-release-form{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
     .inst-pwd-form input,.inst-timed-form input,.inst-release-form input{flex:1 1 180px;min-width:0;padding:5px 9px;font-size:12px;border-radius:9px}
     .inst-pwd-form button,.inst-timed-form button,.inst-release-form button{padding:4px 10px;font-size:11.5px}
+    .rank-reg-head-right{display:inline-flex;align-items:center;gap:6px;flex-shrink:0}
+    .rank-create-btn{padding:2px 9px;font-size:11px;font-weight:600;border-radius:9999px;border:1px solid var(--accent-blue-border);background:var(--accent-blue-bg);color:var(--accent-blue);cursor:pointer;line-height:1.4;white-space:nowrap}
+    .rank-create-btn:hover{filter:brightness(1.06)}
+    .profile-ssh-section{display:flex;flex-direction:column;gap:8px}
+    .profile-ssh-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+    .profile-ssh-head button{padding:4px 10px;font-size:11.5px}
+    .profile-ssh-form{display:flex;flex-direction:column;gap:6px;padding:9px 10px;border-radius:12px;background:var(--well);border:1px solid var(--well-border)}
+    .profile-ssh-textarea{width:100%;resize:vertical;padding:6px 9px;border-radius:9px;border:1px solid var(--input-border);background:var(--input-bg);color:var(--fg-strong);font:11.5px/1.4 ui-monospace,SFMono-Regular,Consolas,monospace;box-sizing:border-box}
+    .profile-ssh-form-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+    .profile-ssh-form-row input{flex:1 1 160px;min-width:0;padding:5px 9px;font-size:12px;border-radius:9px}
+    .profile-ssh-form-row button{padding:5px 11px;font-size:12px}
+    .profile-ssh-list{display:flex;flex-direction:column;gap:6px}
+    .profile-ssh-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 10px;border-radius:11px;background:var(--well);border:1px solid var(--well-border)}
+    .profile-ssh-info{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
+    .profile-ssh-info strong{font-size:12px;color:var(--fg-strong);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .profile-ssh-info code{font:11px/1.3 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--fg-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .profile-ssh-row button{padding:4px 9px;font-size:11.5px;flex-shrink:0}
+    .img-cg-wrap{display:flex;flex-direction:column;gap:7px}
+    .img-cg-search{display:flex;align-items:center;gap:6px}
+    .img-cg-search input{flex:1 1 180px;min-width:0;padding:5px 10px;font-size:12px;border-radius:9999px}
+    .img-cg-search button{padding:5px 11px;font-size:12px;white-space:nowrap}
+    .inst-ops-tabs{display:flex;flex-wrap:wrap;gap:5px}
+    .inst-ops-tabs button{padding:4px 10px;font-size:11.5px}
+    .inst-ops-panel{display:flex;flex-direction:column;gap:7px;padding:9px 10px;border-radius:12px;background:var(--surface);border:1px solid var(--surface-border)}
+    .inst-ops-row{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+    .inst-ops-row input,.inst-ops-row select{flex:1 1 140px;min-width:0;padding:5px 9px;font-size:12px;border-radius:9px}
+    .inst-ops-row button{padding:4px 11px;font-size:11.5px;white-space:nowrap}
+    .inst-ops-check{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;color:var(--fg-strong);cursor:pointer}
+    .inst-auto-badge{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:9999px;font-size:11px;font-weight:600;background:var(--accent-blue-bg);border:1px solid var(--accent-blue-border);color:var(--accent-blue)}
+    .inst-auto-badge::before{content:"";width:6px;height:6px;border-radius:9999px;background:var(--accent-blue);animation:dotPulse 1.4s ease-in-out infinite}
+    .profile-wx-link-box{width:100%;display:flex;flex-direction:column;gap:4px;margin-top:2px;padding-top:8px;border-top:1px solid var(--divider);text-align:left}
+    .profile-wx-link-lbl{font-size:10.5px;font-weight:600;color:var(--fg-muted)}
+    .profile-wx-link-row{display:flex;align-items:center;gap:5px;width:100%;min-width:0}
+    .profile-wx-link-input{flex:1 1 auto;min-width:0;padding:4px 8px;border-radius:8px;border:1px solid var(--input-border);background:var(--input-bg);color:var(--fg-muted);font:10.5px/1.3 ui-monospace,SFMono-Regular,Consolas,monospace;overflow:hidden;text-overflow:ellipsis}
+    .profile-wx-copy-btn{flex-shrink:0;padding:4px 9px;font-size:11px;white-space:nowrap}
     @media(max-width:720px){.panel{margin-right:0;margin-bottom:0;width:calc(100vw - 32px);transform-origin:calc(100% - 28px) calc(100% + 40px)}}
     @media(max-width:560px){:host{right:12px;bottom:14px}.chat-stack{right:12px;bottom:82px;max-width:calc(100vw - 24px)}.root.open .chat-stack{top:12px;right:12px;bottom:auto}.grid,.update-modal-sub-actions{grid-template-columns:1fr;gap:8px}.panel{width:calc(100vw - 24px);height:min(660px,calc(100vh - 96px));border-radius:24px}.update-modal{border-radius:24px;padding:14px}.top{padding:12px 14px 10px}.top-edge{border-radius:24px 24px 0 0}.panel-body{padding:110px 14px 14px}}
     @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}

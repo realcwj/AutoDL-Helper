@@ -39,6 +39,18 @@
       return res.json();
     });
   }
+  async function fetchRemoteJsonWithFallback(urls, timeoutMs = 12000) {
+    const list = (Array.isArray(urls) ? urls : [urls]).filter(Boolean);
+    let lastErr = null;
+    for (const url of list) {
+      try {
+        return await fetchRemoteJson(url, timeoutMs);
+      } catch (err) {
+        lastErr = err;
+      }
+    }
+    throw lastErr || new Error('Network error');
+  }
   setLang(resolveLang(read().settings?.language));
   let onState = () => {};
   async function update(fn) {

@@ -12,8 +12,9 @@ const { Api, ApiError, Engine, fresh, compareVersion, sortMachines, createPayloa
   I18N, DEFAULT_SETTINGS, detectBrowserLang, resolveLang, setLang, tr,
   autoTaskName, startTask, pauseTask,
   normalizeSettings, buildExportData, applyImportedConfig, resetConfigState,
-  LOG_MAX_ENTRIES, sanitizeLogMeta, maskAccount, appendLog, buildLogExportData, diagnoseMachines, formatProfileData, normalizeWxLoginData, formatStoredUser,
+  LOG_MAX_ENTRIES, sanitizeLogMeta, maskAccount, appendLog, buildLogExportData, diagnoseMachines, formatProfileData, extractWxQrContent, normalizeWxLoginData, formatStoredUser,
   formatInstanceCardData, parseInstanceUsage, validateCustomSshPwd, formatTimedShutdownInput, summarizeInstancesKpi, filterManagedInstances, buildDebugMockInstances, buildDebugMockSnapshot, imageCascadeLevels,
+  hasTransitionInstances, buildInstanceServiceUrls, validatePrivateImageName, validateSshPublicKey, buildChangeImagePayload, buildFileTransferPaths,
   parseVersionManifest, CHANNEL, SCRIPT_VERSION,
   normalizeGpuLookupKey, defaultPriceModeFromProfile, normalizeRankingManifest, extractPaygPricing, bookableIdleCount, extractSpecOptions, aggregateMarketRanking, filterRankingEntries } = distMod.exports;
 const copy = x => JSON.parse(JSON.stringify(x));
@@ -1345,12 +1346,20 @@ test('canEditTask and updateTask protect invariants and update new, clone, and e
 
 test('WeChat QR login helpers validate QR URL, strip sensitive user fields, and call public auth endpoints without Authorization', async () => {
   setLang('zh');
+  const realTicket = 'gQH-7zwAAAAAAAAAAS5odHRwOi8vd2VpeGluLnFxLmNvbS9xLzAySFZHVXdaTWFkS0YxdkZmbU5IY0oAAgTpQi9rAwQAjScA';
   const qr = normalizeWxLoginData({
     uuid: 'wx-uuid-1',
-    qrcode_url: 'https://mp.weixin.qq.com/cgi-bin/showqrcode?ticket=abc123',
+    qrcode_url: `https://mp.weixin.qq.com/cgi-bin/showqrcode?ticket=${realTicket}`,
     expire_seconds: 180
   });
-  assert.deepEqual(qr, { uuid: 'wx-uuid-1', qrcodeUrl: 'https://mp.weixin.qq.com/cgi-bin/showqrcode?ticket=abc123', expireSeconds: 180 });
+  assert.deepEqual(qr, {
+    uuid: 'wx-uuid-1',
+    qrcodeUrl: `https://mp.weixin.qq.com/cgi-bin/showqrcode?ticket=${realTicket}`,
+    qrContent: 'http://weixin.qq.com/q/02HVGUwZMadKF1vFfmNHcJ',
+    expireSeconds: 180
+  });
+  assert.equal(extractWxQrContent('https://mp.weixin.qq.com/cgi-bin/showqrcode?ticket=abc123'), '');
+  assert.equal(extractWxQrContent('https://evil.example/cgi-bin/showqrcode?ticket=' + realTicket), '');
   assert.throws(() => normalizeWxLoginData({ uuid: 'x', qrcode_url: 'http://mp.weixin.qq.com/q' }));
   assert.throws(() => normalizeWxLoginData({ uuid: 'x', qrcode_url: 'https://evil.example/q' }));
   assert.throws(() => normalizeWxLoginData({ uuid: '', qrcode_url: 'https://mp.weixin.qq.com/q' }));
@@ -1412,7 +1421,7 @@ test('Instance management helpers and APIs format usage, validate passwords/time
   assert.equal(card.usage.cpuPct, 35.6);
   assert.equal(card.usage.sysDiskPct, 25);
   assert.equal(card.usage.dataDiskPct, 20);
-  assert.equal(card.services.jupyterUrl, 'https://jup.example.com/lab?token=jt');
+  assert.equal(card.services.jupyterUrl, 'https://jup.example.com/jupyter?token=jt&title=train-a');
   assert.equal(card.services.service6006Url, '');
   assert.equal(card.services.service6008Url, 'https://s6008.example.com/');
 
@@ -1498,4 +1507,174 @@ test('debugMockInstances injects isolated mock instances for start and clone tes
   assert.equal(fClone.calls.some(c => c[0] === 'quote'), true);
   assert.equal(fClone.read().tasks.length, 0);
   assert.equal(fClone.read().events[0].simulated, true);
+});
+
+test('AutoPanel URLs, transition detection, image/key validators, community/app payloads, and extended instance APIs work verbatim', async () => {
+  const httpsUrls = buildInstanceServiceUrls({
+    name: 'demo box', jupyter_port: 0, jupyter_domain: 'jup.example.com', jupyter_token: 't1', has_auto_panel: true,
+    service_6006_domain: 's6006.example.com', service_6008_domain: 'javascript:evil()'
+  });
+  assert.equal(httpsUrls.jupyterUrl, 'https://jup.example.com/jupyter?token=t1&title=demo%20box');
+  assert.equal(httpsUrls.autoPanelUrl, 'https://jup.example.com/?token=t1');
+  assert.equal(httpsUrls.service6006Url, 'https://s6006.example.com/');
+  assert.equal(httpsUrls.service6008Url, '');
+
+  const portUrls = buildInstanceServiceUrls({
+    name: 'demo', jupyter_port: 18888, proxy_host: 'region.autodl.com', jupyter_token: 't2', has_auto_panel: true
+  });
+  assert.equal(portUrls.jupyterUrl, 'http://region.autodl.com:18888/jupyter?token=t2&title=demo');
+  assert.equal(portUrls.autoPanelUrl, 'http://region.autodl.com:18888/?token=t2');
+
+  const badHost = buildInstanceServiceUrls({ jupyter_port: 18888, proxy_host: 'evil.com/foo', jupyter_token: 't', has_auto_panel: true });
+  assert.equal(badHost.jupyterUrl, '');
+  assert.equal(badHost.autoPanelUrl, '');
+
+  assert.equal(hasTransitionInstances([{ status: 'running' }, { status: 'shutdown' }]), false);
+  assert.equal(hasTransitionInstances([{ status: 'shutting_down' }]), true);
+  assert.equal(hasTransitionInstances([{ status: 'restarting' }]), true);
+
+  assert.equal(validatePrivateImageName(''), false);
+  assert.equal(validatePrivateImageName('my-img-v1'), true);
+  assert.equal(validatePrivateImageName('a'.repeat(33)), false);
+
+  assert.equal(validateSshPublicKey('not-a-key'), false);
+  assert.equal(validateSshPublicKey('ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGaZ8e++0a/b2foVTz0Pdzb7n8ABFHtBZeTGIwUKM+Wk user@host'), true);
+  assert.equal(validateSshPublicKey('ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGaZ8e++0a\nsecond'), false);
+
+  assert.deepEqual(buildFileTransferPaths('/root/autodl-tmp/data/'), { srcPath: '/root/autodl-tmp/data/*', dstPath: '/root/autodl-tmp/data' });
+  assert.deepEqual(buildFileTransferPaths('/root/autodl-tmp/checkpoints'), { srcPath: '/root/autodl-tmp/checkpoints', dstPath: '/root/autodl-tmp' });
+  assert.equal(buildFileTransferPaths('/root/autodl-tmp/model.pt'), null);
+  assert.equal(buildFileTransferPaths('/root/bad;rm -rf /'), null);
+
+  assert.deepEqual(buildChangeImagePayload('u1', { type: 'base', uuid: 'b1' }), { instance_uuid: 'u1', base_image_uuid: 'b1' });
+  assert.deepEqual(buildChangeImagePayload('u1', { type: 'private', uuid: 'p1' }), { instance_uuid: 'u1', private_image_uuid: 'p1' });
+  assert.deepEqual(buildChangeImagePayload('u1', { type: 'community', uuid: 'org/repo', image_id: 332 }), {
+    instance_uuid: 'u1', reproduction_uuid: 'org/repo', reproduction_id: 332,
+    cg_application_uuid: '', cg_application_info: { image_id: 0, app_name: '', current_version: '', current_version_id: 0 }
+  });
+  assert.deepEqual(buildChangeImagePayload('u1', { type: 'app', uuid: 'app-1', image_id: 5, app_name: 'LLaMA', version: '6', version_id: 625 }), {
+    instance_uuid: 'u1', reproduction_uuid: '', reproduction_id: 0,
+    cg_application_uuid: 'app-1', cg_application_info: { image_id: 5, app_name: 'LLaMA', current_version: '6', current_version_id: 625 }
+  });
+
+  const cTask = { marker: 'ADLH-1', config: { ...config(), image: { type: 'community', uuid: 'org/repo', image_id: 77 } } };
+  const cPayload = createPayload(cTask, machine());
+  assert.equal(cPayload.instance_info.reproduction_uuid, 'org/repo');
+  assert.equal(cPayload.instance_info.reproduction_id, 77);
+  assert.equal(cPayload.instance_info.base_image_uuid, '');
+
+  const aTask = { marker: 'ADLH-2', config: { ...config(), image: { type: 'app', uuid: 'app-x', image_id: 5, app_name: 'DemoApp', version: '2', version_id: 99 } } };
+  const aPayload = createPayload(aTask, machine());
+  assert.equal(aPayload.instance_info.cg_application_uuid, 'app-x');
+  assert.deepEqual(aPayload.instance_info.cg_application_info, { image_name: 'DemoApp', current_version_id: 99, current_version: '2', image_id: 5 });
+
+  const calls = [];
+  const api = new Api(() => ({ token: 'tok', account: 'acc', appVersion: '6.62.0' }), async (url, init) => {
+    calls.push({ url, method: init.method, body: init.body ? JSON.parse(init.body) : undefined });
+    return { ok: true, status: 200, json: async () => ({ code: 'Success', data: {} }) };
+  });
+  await api.powerOnNonGpu('u1', 'acc');
+  await api.setTimedShutdown('u1', null, 'acc');
+  await api.checkPrivateImageName('img-1', 'acc', 0);
+  await api.saveInstanceImage('u1', 'img-1', 'acc');
+  await api.changeInstanceImage({ instance_uuid: 'u1', base_image_uuid: 'b1' }, 'acc');
+  await api.previewDataDiskChange({ instance_uuid: 'u1' }, 'acc');
+  await api.changeDataDisk({ instance_uuid: 'u1' }, 'acc');
+  await api.changeInstanceConfig({ operate_type: 'improve_configuration', gpu_num: 2, instance_uuid: 'u1', coupon_id_list: [] }, 'acc');
+  await api.changeInstanceToPrepay('u1', 'monthly', 1, 'acc');
+  await api.checkChangeToPayg('u1', 'acc');
+  await api.previewChangeToPayg('u1', 'acc');
+  await api.changeInstanceToPayg('u1', 'acc');
+  await api.listFileTransferTargets(['west-C'], false, 'acc');
+  await api.startFileTransfer({ src_instance_uuid: 'u1', dst_instance_uuid: 'u2' }, 'acc');
+  await api.cancelFileTransfer('u1', 'u2', 'acc');
+  await api.listSshKeys(42, 'acc');
+  await api.addSshKey('ssh-ed25519 AAAA', 'note', 'acc');
+  await api.deleteSshKey(99, 'acc');
+  await api.popularCgImages('acc');
+  await api.searchCgImages('llama', 'acc');
+  await api.popularCgApps('acc');
+  await api.searchCgApps('comfy', 'acc');
+  await api.logout('acc');
+  assert.deepEqual(calls.map(c => [c.method, c.url]), [
+    ['POST', '/api/v1/instance/power_on'],
+    ['POST', '/api/v1/instance/timed/shutdown'],
+    ['POST', '/api/v1/image/private/check_name'],
+    ['POST', '/api/v1/instance/image/save'],
+    ['POST', '/api/v1/instance/change_image'],
+    ['POST', '/api/v1/order/data_disk/change/preview'],
+    ['POST', '/api/v1/order/data_disk/change'],
+    ['POST', '/api/v1/order/instance/change'],
+    ['POST', '/api/v1/order/instance/charge_type/prepay'],
+    ['GET', '/api/v1/order/instance/charge_type/check?instance_uuid=u1'],
+    ['GET', '/api/v1/order/instance/charge_type/payg/preview?instance_uuid=u1'],
+    ['POST', '/api/v1/order/instance/charge_type/payg'],
+    ['POST', '/api/v1/instance/file_transfer/list'],
+    ['POST', '/api/v1/instance/file_transfer'],
+    ['POST', '/api/v1/instance/file_transfer/cancel'],
+    ['GET', '/api/v1/user/pub_key?uid=42'],
+    ['POST', '/api/v1/user/pub_key'],
+    ['DELETE', '/api/v1/user/pub_key'],
+    ['POST', '/api/v1/image/codewithgpu/popular'],
+    ['POST', '/api/v1/image/codewithgpu/list'],
+    ['POST', '/api/v1/application/codewithgpu/popular'],
+    ['POST', '/api/v1/application/codewithgpu/list'],
+    ['POST', '/api/v1/user/logout']
+  ]);
+  assert.deepEqual(calls[0].body, { instance_uuid: 'u1', payload: 'non_gpu' });
+  assert.deepEqual(calls[1].body, { instance_uuid: 'u1', shutdown_at: null });
+  assert.deepEqual(calls[17].body, { key_id: 99 });
+
+  // Ranking aggregation keeps regionSigns for prefillCreateFromRanking
+  const agg = aggregateMarketRanking({
+    manifest: normalizeRankingManifest({ items: [{ name: 'RTX 4090', rank: 1, tier: 'S' }] }),
+    regions: [{ region_sign: 'west-B', region_name: '西北B区', visible: 'all', used_for: 'all' }],
+    gpuSummaries: [],
+    machines: [{
+      gpu_name: 'RTX 4090', region_sign: 'west-B', region_name: '西北B区',
+      gpu_idle_num: 2, gpu_total_num: 4, payg: true, on_line: 1, health_status: 0, heart_status: 0,
+      payg_price: 2180, member_payg_price: 1980, mem_per_gpu: 64 * GB, cpu_per_gpu: 16
+    }],
+    machineTags: [],
+    hasMarket: true
+  });
+  assert.deepEqual(agg.items[0].regions[0].regionSigns, ['west-B']);
+});
+
+test('Restart task with waitShutdownFirst waits for shutdown before powering back on and avoids false success', async () => {
+  setLang('zh');
+  let curStatus = 'running';
+  let curMode = 'gpu';
+  const task = {
+    ...existing('r1', 'inst-r1'),
+    waitShutdownFirst: true,
+    lastAction: { type: 'off', at: 100000 }
+  };
+  const f = fixture([task], {
+    instances: async () => [{ uuid: 'inst-r1', status: curStatus, start_mode: curMode, name: 'box' }]
+  });
+  // Still running right after powerOff was sent: must wait and NOT complete/remove!
+  await f.engine.tick();
+  assert.equal(f.read().tasks.length, 1);
+  assert.equal(f.read().tasks[0].waitShutdownFirst, true);
+  assert.equal(f.calls.some(c => c[0] === 'powerOn'), false);
+
+  // Now shutting_down: still waits
+  curStatus = 'shutting_down';
+  await f.engine.tick();
+  assert.equal(f.read().tasks.length, 1);
+  assert.equal(f.calls.some(c => c[0] === 'powerOn'), false);
+
+  // Now shutdown: clears waitShutdownFirst and sends powerOn
+  curStatus = 'shutdown';
+  await f.engine.tick();
+  assert.equal(f.read().tasks[0].waitShutdownFirst, false);
+  assert.equal(f.calls.some(c => c[0] === 'powerOn'), true);
+
+  // Finally running gpu: finishes and auto-removes
+  curStatus = 'running';
+  curMode = 'gpu';
+  await f.engine.tick();
+  assert.equal(f.read().tasks.length, 0);
+  assert.equal(f.read().events.length, 1);
 });

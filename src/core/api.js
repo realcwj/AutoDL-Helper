@@ -68,6 +68,7 @@
       instance_disk_size_order: '', date_range: '', date_from: '', date_to: '', pay_price_order: '', gpu_idle_type: ''
     }, account); }
     powerOn(uuid, account) { return this.call('/api/v1/instance/power_on', { instance_uuid: uuid }, account); }
+    powerOnNonGpu(uuid, account) { return this.call('/api/v1/instance/power_on', { instance_uuid: uuid, payload: 'non_gpu' }, account); }
     powerOff(uuid, account) { return this.call('/api/v1/instance/power_off', { instance_uuid: uuid }, account); }
     async quote(task, machine) {
       const payload = task.kind === 'clone' ? clonePayload(task, machine) : createPayload(task, machine);
@@ -133,8 +134,38 @@
     instanceMonitor(uuid, account) { return this.call(`/api/v1/instance/monitor?instance_uuid=${encodeURIComponent(uuid)}`, undefined, account); }
     renameInstance(uuid, instanceName, account) { return this.call('/api/v1/instance/name', { instance_uuid: uuid, instance_name: String(instanceName ?? '') }, account, 'PUT'); }
     setInstanceSshPwd(uuid, newPwd, account) { return this.call('/api/v1/instance/ssh_pwd', { instance_uuid: uuid, new_pwd: String(newPwd ?? '') }, account, 'PUT'); }
-    setTimedShutdown(uuid, shutdownAt, account) { return this.call('/api/v1/instance/timed/shutdown', { instance_uuid: uuid, shutdown_at: String(shutdownAt ?? '') }, account, 'POST'); }
+    setTimedShutdown(uuid, shutdownAt, account) { return this.call('/api/v1/instance/timed/shutdown', { instance_uuid: uuid, shutdown_at: shutdownAt === null ? null : String(shutdownAt ?? '') }, account, 'POST'); }
     releaseInstance(uuid, account) { return this.call('/api/v1/instance/release', { instance_uuid: uuid }, account, 'POST'); }
+    checkPrivateImageName(imageName, account, imageId = 0) { return this.call('/api/v1/image/private/check_name', { image_id: Number(imageId) || 0, image_name: String(imageName ?? '') }, account, 'POST'); }
+    saveInstanceImage(uuid, imageName, account) { return this.call('/api/v1/instance/image/save', { instance_uuid: uuid, image_name: String(imageName ?? ''), try_again: false }, account, 'POST'); }
+    changeInstanceImage(payload, account) { return this.call('/api/v1/instance/change_image', payload, account, 'POST'); }
+    previewDataDiskChange(payload, account) { return this.call('/api/v1/order/data_disk/change/preview', payload, account, 'POST'); }
+    changeDataDisk(payload, account) { return this.call('/api/v1/order/data_disk/change', payload, account, 'POST'); }
+    changeInstanceConfig(payload, account) { return this.call('/api/v1/order/instance/change', payload, account, 'POST'); }
+    changeInstanceToPrepay(uuid, targetChargeType, duration, account) {
+      return this.call('/api/v1/order/instance/charge_type/prepay', { instance_uuid: uuid, target_charge_type: String(targetChargeType), duration: Number(duration) || 1, coupon_id_list: [] }, account, 'POST');
+    }
+    checkChangeToPayg(uuid, account) { return this.call(`/api/v1/order/instance/charge_type/check?instance_uuid=${encodeURIComponent(uuid)}`, undefined, account); }
+    previewChangeToPayg(uuid, account) { return this.call(`/api/v1/order/instance/charge_type/payg/preview?instance_uuid=${encodeURIComponent(uuid)}`, undefined, account); }
+    changeInstanceToPayg(uuid, account) { return this.call('/api/v1/order/instance/charge_type/payg', { instance_uuid: uuid }, account, 'POST'); }
+    listFileTransferTargets(regionSigns, isTransferDiff, account) {
+      const regions = Array.isArray(regionSigns) ? regionSigns.filter(Boolean) : (regionSigns ? [String(regionSigns)] : []);
+      return this.call('/api/v1/instance/file_transfer/list', { region_list: regions, is_transfer_diff: Boolean(isTransferDiff) }, account, 'POST');
+    }
+    startFileTransfer(payload, account) { return this.call('/api/v1/instance/file_transfer', payload, account, 'POST'); }
+    cancelFileTransfer(srcUuid, dstUuid, account) { return this.call('/api/v1/instance/file_transfer/cancel', { src_instance_uuid: srcUuid, dst_instance_uuid: dstUuid }, account, 'POST'); }
+    listSshKeys(uid, account) { return this.call(`/api/v1/user/pub_key?uid=${encodeURIComponent(uid || 0)}`, undefined, account); }
+    addSshKey(publicKey, note, account) { return this.call('/api/v1/user/pub_key', { public_key: String(publicKey ?? '').trim(), note: String(note ?? '').trim() }, account, 'POST'); }
+    deleteSshKey(keyId, account) { return this.call('/api/v1/user/pub_key', { key_id: keyId }, account, 'DELETE'); }
+    popularCgImages(account) { return this.call('/api/v1/image/codewithgpu/popular', {}, account, 'POST'); }
+    searchCgImages(keyword, account, pageIndex = 1, pageSize = 20) {
+      return this.call('/api/v1/image/codewithgpu/list', { keyword: String(keyword || '').trim(), page_index: pageIndex, page_size: pageSize }, account, 'POST');
+    }
+    popularCgApps(account) { return this.call('/api/v1/application/codewithgpu/popular', {}, account, 'POST'); }
+    searchCgApps(keyword, account, pageIndex = 1, pageSize = 20) {
+      return this.call('/api/v1/application/codewithgpu/list', { keyword: String(keyword || '').trim(), page_index: pageIndex, page_size: pageSize }, account, 'POST');
+    }
+    logout(account) { return this.call('/api/v1/user/logout', {}, account, 'POST'); }
     async callPublic(path, body) {
       const session = this.session();
       const method = body === undefined ? 'GET' : 'POST';

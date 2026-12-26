@@ -259,6 +259,7 @@
       if (!bucket.regionMap.has(regionName)) {
         bucket.regionMap.set(regionName, {
           regionName,
+          regionSigns: new Set(),
           hosts: 0,
           totalGpus: 0,
           idleGpus: 0,
@@ -267,6 +268,7 @@
         });
       }
       const reg = bucket.regionMap.get(regionName);
+      if (m.region_sign) reg.regionSigns.add(String(m.region_sign).trim());
       reg.hosts += 1;
       reg.totalGpus += totalNum;
       reg.idleGpus += idle;
@@ -364,6 +366,7 @@
         if (rMaxMember > maxMember) maxMember = rMaxMember;
         regionList.push({
           regionName: reg.regionName,
+          regionSigns: [...reg.regionSigns].filter(Boolean).sort(),
           hosts: reg.hosts,
           totalGpus: reg.totalGpus,
           idleGpus: reg.idleGpus,

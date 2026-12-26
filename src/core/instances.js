@@ -8,6 +8,14 @@
     if (!Number.isFinite(u) || !Number.isFinite(t) || t <= 0) return null;
     return clampPct((u / t) * 100);
   }
+  const TRANSITION_INSTANCE_STATES = new Set([
+    'shutting_down', 'starting', 'creating', 'created', 're_init', 're_initing',
+    'releasing', 'removing', 'pulling_image', 'pulling_in_creating', 'pulled_in_creating',
+    'cloning', 'copying_data', 'migrating', 'restart', 'restarting', 'oss_merged'
+  ]);
+  function hasTransitionInstances(items = []) {
+    return (Array.isArray(items) ? items : []).some(it => it && TRANSITION_INSTANCE_STATES.has(String(it.status || '').trim()));
+  }
   function safeServiceHttpsUrl(domain, pathWithQuery = '') {
     const raw = String(domain || '').trim();
     if (!raw) return '';
@@ -17,6 +25,81 @@
       if (u.protocol !== 'https:') return '';
       return u.href;
     } catch { return ''; }
+  }
+  function buildInstanceServiceUrls(row = {}) {
+    const r = row && typeof row === 'object' ? row : {};
+    const jPort = Number(r.jupyter_port) || 0;
+    const token = r.jupyter_token ? encodeURIComponent(String(r.jupyter_token)) : '';
+    const title = r.name ? encodeURIComponent(String(r.name)) : '';
+    const jQuery = token ? `/jupyter?token=${token}${title ? `&title=${title}` : ''}` : '/jupyter';
+    const apQuery = token ? `/?token=${token}` : '/';
+    let jupyterUrl = '';
+    let autoPanelUrl = '';
+    if (jPort === 0 && r.jupyter_domain) {
+      jupyterUrl = safeServiceHttpsUrl(r.jupyter_domain, jQuery);
+      if (r.has_auto_panel) autoPanelUrl = safeServiceHttpsUrl(r.jupyter_domain, apQuery);
+    } else if (jPort > 0 && jPort <= 65535 && r.proxy_host) {
+      const host = String(r.proxy_host).trim();
+      if (/^[A-Za-z0-9.-]+$/.test(host)) {
+        jupyterUrl = `http://${host}:${jPort}${jQuery}`;
+        if (r.has_auto_panel) autoPanelUrl = `http://${host}:${jPort}${apQuery}`;
+      }
+    }
+    return {
+      jupyterUrl,
+      autoPanelUrl,
+      service6006Url: safeServiceHttpsUrl(r.service_6006_domain),
+      service6008Url: safeServiceHttpsUrl(r.service_6008_domain),
+      hasAutoPanel: Boolean(r.has_auto_panel)
+    };
+  }
+  function validatePrivateImageName(name) {
+    const s = String(name ?? '').trim();
+    return s.length >= 1 && s.length <= 32;
+  }
+  function validateSshPublicKey(key) {
+    const s = String(key ?? '').trim();
+    if (!s || s.includes('\n') || s.includes('\r')) return false;
+    return /^(ssh-(rsa|ed25519|dss)|ecdsa-sha2-nistp(256|384|521)|sk-(ssh-ed25519|ecdsa-sha2-nistp256)@openssh\.com)\s+[A-Za-z0-9+/=]{16,}(\s+.*)?$/.test(s);
+  }
+  function buildChangeImagePayload(instanceUuid, image) {
+    const uuid = String(instanceUuid || '').trim();
+    const img = image && typeof image === 'object' ? image : {};
+    if (img.type === 'base') return { instance_uuid: uuid, base_image_uuid: String(img.uuid || '') };
+    if (img.type === 'private') return { instance_uuid: uuid, private_image_uuid: String(img.uuid || '') };
+    if (img.type === 'community') {
+      return {
+        instance_uuid: uuid,
+        reproduction_uuid: String(img.uuid || ''),
+        reproduction_id: Number(img.image_id) || 0,
+        cg_application_uuid: '',
+        cg_application_info: { image_id: 0, app_name: '', current_version: '', current_version_id: 0 }
+      };
+    }
+    if (img.type === 'app') {
+      return {
+        instance_uuid: uuid,
+        reproduction_uuid: '',
+        reproduction_id: 0,
+        cg_application_uuid: String(img.uuid || ''),
+        cg_application_info: {
+          image_id: Number(img.image_id) || 0,
+          app_name: String(img.app_name || img.name || ''),
+          current_version: String(img.version || ''),
+          current_version_id: Number(img.version_id) || 0
+        }
+      };
+    }
+    throw new Error(tr('errInvalidResponse'));
+  }
+  function buildFileTransferPaths(rawSourcePath) {
+    const clean = String(rawSourcePath ?? '').trim();
+    if (!clean || !/^[0-9a-zA-Z_/\-*]+$/.test(clean)) return null;
+    const parts = clean.split('/');
+    parts.splice(parts.length - 1, 1);
+    const dstPath = parts.join('/') || '/';
+    const srcPath = clean.endsWith('/') ? `${clean}*` : clean;
+    return { srcPath, dstPath };
   }
   function parseInstanceUsage(usage, fallback = null) {
     const u = usage && typeof usage === 'object' ? usage : null;
@@ -45,9 +128,11 @@
       ? Math.round(Number(r.expand_data_disk_size) / GiB)
       : 0;
     const timedAt = r.timed_shutdown_at?.Valid && r.timed_shutdown_at?.Time ? String(r.timed_shutdown_at.Time) : '';
-    const jupyterQuery = r.jupyter_token ? `/lab?token=${encodeURIComponent(String(r.jupyter_token))}` : '/lab';
+    const expiredAt = r.expired_at?.Valid && r.expired_at?.Time ? String(r.expired_at.Time) : '';
     return {
+      id: Number(r.id) || 0,
       uuid: String(r.uuid || '').trim(),
+      machineId: String(r.machine_id || '').trim(),
       isMock: Boolean(r.is_debug_mock || String(r.uuid || '').startsWith('DEBUG-INST-')),
       name: String(r.name || '').trim(),
       regionLabel: regionParts.join(' / '),
@@ -67,6 +152,7 @@
       diskHealth: String(r.disk_health_status || '').trim(),
       oomKilled: Boolean(r.oom_killed),
       timedShutdownAt: timedAt,
+      expiredAt,
       usage: parseInstanceUsage(r.usage_info, r),
       ssh: {
         command: String(r.ssh_command || '').trim(),
@@ -74,12 +160,7 @@
         port: Number(r.ssh_port) || 0,
         password: String(r.root_password || '')
       },
-      services: {
-        jupyterUrl: safeServiceHttpsUrl(r.jupyter_domain, jupyterQuery),
-        service6006Url: safeServiceHttpsUrl(r.service_6006_domain),
-        service6008Url: safeServiceHttpsUrl(r.service_6008_domain),
-        hasAutoPanel: Boolean(r.has_auto_panel)
-      }
+      services: buildInstanceServiceUrls(r)
     };
   }
   function validateCustomSshPwd(pwd) {
