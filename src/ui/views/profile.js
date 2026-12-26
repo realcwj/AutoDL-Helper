@@ -200,18 +200,7 @@
       if (!wxState.qrContent) return;
       void (async () => {
         try {
-          if (navigator.clipboard?.writeText) {
-            await navigator.clipboard.writeText(wxState.qrContent);
-          } else {
-            const ta = document.createElement('textarea');
-            ta.value = wxState.qrContent;
-            ta.style.position = 'fixed';
-            ta.style.opacity = '0';
-            document.body.appendChild(ta);
-            ta.select();
-            document.execCommand('copy');
-            ta.remove();
-          }
+          await copyTextToClipboard(wxState.qrContent);
           pushBubble(tr('profileWxLinkCopied'), 'ok', { skipLog: true });
         } catch {
           pushBubble(tr('instCopyFail'), 'error', { skipLog: true });

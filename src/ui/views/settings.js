@@ -89,13 +89,25 @@
       if (s.nextCycleAt) s.nextCycleAt = Math.min(s.nextCycleAt, Date.now() + n * 1000);
       appendLog(s, Date.now(), tr('logSettingsUpdated'), nextDebug ? 'warn' : 'neutral', 'sys', s.settings);
     });
+    if (IS_WEB) {
+      try {
+        if (nextLang === 'zh' || nextLang === 'en') localStorage.setItem('adlh_web_lang', nextLang);
+        else localStorage.removeItem('adlh_web_lang');
+      } catch {}
+    }
     applyTheme(nextTheme);
     applyLanguage();
     notice(tr(nextDebug ? 'noticeSettingsSavedDebug' : 'noticeSettingsSaved'), nextDebug ? 'warn' : 'ok');
   });
   interval.addEventListener('change', saveSettingsNow);
-  sound.addEventListener('change', saveSettingsNow);
-  desktop.addEventListener('change', saveSettingsNow);
+  sound.addEventListener('change', () => {
+    if (sound.checked) void enableSound().catch(() => {});
+    saveSettingsNow();
+  });
+  desktop.addEventListener('change', () => {
+    if (IS_WEB && desktop.checked) void requestDesktopPermission();
+    saveSettingsNow();
+  });
   debugMode.addEventListener('change', saveSettingsNow);
   debugMockStock.addEventListener('change', saveSettingsNow);
   debugMockInstances.addEventListener('change', saveSettingsNow);
@@ -108,8 +120,31 @@
   bindLang(() => { const t = tr('lblTheme'); themeFieldLabel.textContent = t; themeGroup.setAttribute('aria-label', t); });
   setPendingTheme(pendingTheme);
   const testNotifyBtn = iconButton('btnTestAlert', 'bell', safeAction(async () => {
-    if (sound.checked) await beep();
-    if (desktop.checked) notifyDesktop({ title: tr('appName'), text: tr('notifyTestBody'), timeout: 8000 });
+    // 在用户点击事件同步阶段触发权限申请，避免 await beep() 后丢失手势激活。
+    const deskPromise = desktop.checked
+      ? notifyDesktop({ title: tr('appName'), text: tr('notifyTestBody'), timeout: 8000, requestPermission: true, fallbackNotice: false })
+      : null;
+    let soundErr = null;
+    if (sound.checked) {
+      try { await beep(); }
+      catch (err) { soundErr = err; }
+    }
+    if (deskPromise) {
+      const res = await deskPromise;
+      if (res && res.delivered === false) {
+        const key = res.reason === 'denied'
+          ? 'noticeDesktopDenied'
+          : (res.reason === 'insecure' || res.reason === 'unsupported')
+            ? 'noticeDesktopUnsupported'
+            : res.reason === 'error'
+              ? 'noticeDesktopError'
+              : 'noticeDesktopDismissed';
+        notice(tr(key), 'warn');
+        if (soundErr) notice(soundErr.message || String(soundErr), 'error');
+        return;
+      }
+    }
+    if (soundErr) throw soundErr;
     notice(tr('noticeTestSent'), 'ok');
   }), '', true, 13);
   const importInput = input('file', '', { accept: '.json,application/json', hidden: true });

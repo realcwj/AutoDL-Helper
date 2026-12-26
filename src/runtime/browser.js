@@ -91,7 +91,9 @@
   }
   function notifyDesktop({ title, text, timeout = 8000 } = {}) {
     GM_notification({ title, text, timeout });
+    return { delivered: true, permission: 'granted', reason: 'gm' };
   }
+  async function requestDesktopPermission() { return 'granted'; }
   function resolveWxQrImageUrl(qrcodeUrl) {
     return String(qrcodeUrl || '');
   }
@@ -104,7 +106,9 @@
   const api = new Api(session, undefined, queueTrace), engine = new Engine({ api, read, update });
   let audio;
   async function enableSound() {
-    audio ||= new (window.AudioContext || window.webkitAudioContext)();
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) throw new Error(tr('errUnlockAudio'));
+    audio ||= new Ctx();
     await audio.resume();
   }
   async function beep() {

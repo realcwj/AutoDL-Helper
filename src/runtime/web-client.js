@@ -85,7 +85,7 @@
     }
     return hasAny ? patch : null;
   }
-  function dispatchWebEvents() {
+  async function dispatchWebEvents() {
     const events = Array.isArray(webState.events) ? webState.events : [];
     if (!eventsBootstrapped) {
       eventsBootstrapped = true;
@@ -102,12 +102,14 @@
       const title = tr(ev.simulated ? 'notifyDebugTitle' : 'notifyTitle', { name: ev.taskName });
       const text = tr(ev.simulated ? 'notifyDebugBody' : 'notifyBody', { uuid: ev.instanceUuid });
       if (!ev.desktop && settings.desktop) {
-        notifyDesktop({ title, text, timeout: 10_000 });
-        toAckDesktop.push(k);
+        const deskRes = await notifyDesktop({ title, text, timeout: 10_000, requestPermission: false, fallbackNotice: true });
+        if (deskRes?.delivered) toAckDesktop.push(k);
       }
       if (!ev.sound && settings.sound) {
-        void beep().catch(() => {});
-        toAckSound.push(k);
+        try {
+          await beep();
+          toAckSound.push(k);
+        } catch { /* 自动播放限制不阻塞其他事件，保持未确认便于后续已解锁标签页补播。 */ }
       }
     }
     if (toAckDesktop.length || toAckSound.length) {
@@ -149,7 +151,7 @@
     if (snap.state && typeof snap.state === 'object') webState = snap.state;
     if (snap.session && typeof snap.session === 'object') webSession = { ...webSession, ...snap.session };
     emitStateListeners();
-    if (webReady) dispatchWebEvents();
+    if (webReady) void dispatchWebEvents();
   }
   async function apiJson(url, opts = {}) {
     const res = await fetch(url, {
@@ -176,6 +178,12 @@
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     return fetch(target, { credentials: 'same-origin', signal: controller.signal })
       .then(async res => {
+        if (res.status === 401) {
+          webAdminStatus.authenticated = false;
+          closeEventStream();
+          if (webAuthChecked) showWebAuthGate();
+          throw new Error(tr('webAuthLoggedOutHint'));
+        }
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         return res.json();
       })
@@ -209,6 +217,8 @@
         });
         if (res?.state) webState = res.state;
       } catch (err) {
+        webState = before;
+        emitStateListeners();
         if (typeof notice === 'function') notice(err.message || String(err), 'error');
       }
       return result;
@@ -271,15 +281,55 @@
   function runtimeClientMeta() {
     return { mode: 'web', viewport: `${window.innerWidth}x${window.innerHeight}` };
   }
-  function notifyDesktop({ title, text, timeout = 8000 } = {}) {
-    if (typeof Notification === 'function' && Notification.permission === 'granted') {
-      try { const n = new Notification(title || tr('appName'), { body: text || '' }); setTimeout(() => n.close(), timeout); return; } catch {}
+  async function requestDesktopPermission() {
+    if (typeof Notification !== 'function') return 'unsupported';
+    if (window.isSecureContext === false) return 'insecure';
+    if (Notification.permission === 'granted' || Notification.permission === 'denied') {
+      return Notification.permission;
     }
-    if (typeof notice === 'function') notice(text || title || '', 'info');
+    try {
+      const res = await new Promise(resolve => {
+        let settled = false;
+        const done = val => { if (!settled) { settled = true; resolve(val); } };
+        const p = Notification.requestPermission(done);
+        if (p && typeof p.then === 'function') p.then(done, () => done(Notification.permission || 'default'));
+      });
+      return res || Notification.permission || 'default';
+    } catch {
+      return Notification.permission || 'default';
+    }
+  }
+  async function notifyDesktop({ title, text, timeout = 8000, requestPermission = false, fallbackNotice = true } = {}) {
+    if (typeof Notification !== 'function') {
+      if (fallbackNotice && typeof notice === 'function') notice(text || title || '', 'info');
+      return { delivered: false, permission: 'unsupported', reason: 'unsupported' };
+    }
+    if (window.isSecureContext === false) {
+      if (fallbackNotice && typeof notice === 'function') notice(text || title || '', 'info');
+      return { delivered: false, permission: 'insecure', reason: 'insecure' };
+    }
+    let perm = Notification.permission;
+    if (requestPermission && perm === 'default') {
+      perm = await requestDesktopPermission();
+    }
+    if (perm === 'granted') {
+      try {
+        const n = new Notification(title || tr('appName'), { body: text || '' });
+        if (timeout > 0) setTimeout(() => { try { n.close(); } catch {} }, timeout);
+        return { delivered: true, permission: 'granted', reason: 'granted' };
+      } catch {
+        if (fallbackNotice && typeof notice === 'function') notice(text || title || '', 'info');
+        return { delivered: false, permission: 'granted', reason: 'error' };
+      }
+    }
+    if (fallbackNotice && typeof notice === 'function') notice(text || title || '', 'info');
+    return { delivered: false, permission: perm, reason: perm };
   }
   let audio;
   async function enableSound() {
-    audio ||= new (window.AudioContext || window.webkitAudioContext)();
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) throw new Error(tr('errUnlockAudio'));
+    audio ||= new Ctx();
     await audio.resume();
   }
   async function beep() {
@@ -337,6 +387,7 @@
     const errEl = el('p', { class: 'web-auth-err', hidden: true });
     let lastErrKey = '';
     let lastErrVars = null;
+    let authLangDirty = false;
     const userInp = el('input', { type: 'text', autocomplete: 'username', value: isSetup ? 'admin' : '', placeholder: 'admin', required: true });
     const pwdInp = el('input', { type: 'password', autocomplete: isSetup ? 'new-password' : 'current-password', required: true });
     const confirmInp = isSetup ? el('input', { type: 'password', autocomplete: 'new-password', required: true }) : null;
@@ -369,6 +420,7 @@
     }
     const pickAuthLang = next => {
       pendingAuthLang = next;
+      authLangDirty = true;
       try { localStorage.setItem('adlh_web_lang', next); } catch {}
       syncAuthTexts();
     };
@@ -410,7 +462,7 @@
         webAdminStatus.authenticated = true;
         webAdminStatus.username = username;
         hideWebAuthGate();
-        await hydrateWebWorkspace({ applyAuthLang: isSetup || Boolean(pendingAuthLang) });
+        await hydrateWebWorkspace({ applyAuthLang: authLangDirty });
       } catch (err) {
         lastErrKey = 'webAuthFailed';
         lastErrVars = { msg: err.message || String(err) };

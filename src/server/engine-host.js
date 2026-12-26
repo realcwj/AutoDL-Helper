@@ -26,6 +26,18 @@ export function createEngineHost({ storage, core, repoRoot }) {
   let running = false;
   let stopped = false;
   const sseClients = new Set();
+  const stateListeners = new Set();
+
+  function addStateListener(fn) {
+    if (typeof fn !== 'function') return () => {};
+    stateListeners.add(fn);
+    return () => stateListeners.delete(fn);
+  }
+  function notifyStateListeners() {
+    for (const fn of stateListeners) {
+      try { fn(state); } catch {}
+    }
+  }
 
   function cloneVal(v) {
     return typeof structuredClone === 'function' ? structuredClone(v) : JSON.parse(JSON.stringify(v));
@@ -79,6 +91,7 @@ export function createEngineHost({ storage, core, repoRoot }) {
       state = draft;
       storage.saveState(state);
       broadcastSnapshot();
+      notifyStateListeners();
       return result;
     };
     const next = stateChain.then(run, run);
@@ -258,6 +271,12 @@ export function createEngineHost({ storage, core, repoRoot }) {
     if (!loopTimer) loopTimer = setTimeout(() => { void cycle(); }, 1500);
   }
 
+  function nudgeCycle() {
+    if (stopped || running) return;
+    clearTimeout(loopTimer);
+    loopTimer = setTimeout(() => { void cycle(); }, 50);
+  }
+
   async function stop() {
     stopped = true;
     clearTimeout(loopTimer);
@@ -349,8 +368,10 @@ export function createEngineHost({ storage, core, repoRoot }) {
     applyStatePatch,
     logEvent,
     addSseClient,
+    addStateListener,
     broadcastSnapshot,
     start,
+    nudgeCycle,
     stop,
     fetchRemoteJson,
     loadRankingManifest,

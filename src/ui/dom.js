@@ -71,3 +71,25 @@
       descNode, ...children);
   };
   const safeAction = fn => async () => { try { await fn(); } catch (error) { notice(error.message, 'error'); } };
+  async function copyTextToClipboard(text) {
+    const val = String(text ?? '');
+    if (!val) throw new Error(tr('instCopyFail'));
+    if (navigator.clipboard?.writeText) {
+      try {
+        await navigator.clipboard.writeText(val);
+        return;
+      } catch { /* 非 HTTPS、权限受限或焦点丢失时回退到 execCommand。 */ }
+    }
+    const ta = document.createElement('textarea');
+    ta.value = val;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.top = '-9999px';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    let ok = false;
+    try { ok = Boolean(document.execCommand?.('copy')); }
+    finally { ta.remove(); }
+    if (!ok) throw new Error(tr('instCopyFail'));
+  }
